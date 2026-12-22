@@ -1,6 +1,6 @@
 # Bog — Expressive Round-Screen Fidget Companion
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-35C74A.svg)](LICENSE)
+[![License: GPLv3](https://img.shields.io/badge/license-GNU/GPLv3-blue)](LICENSE)
 
 Open-source ESP-IDF firmware and embedded **Bog Studio** web app for the **Waveshare ESP32-S3-Touch-AMOLED-1.75C** (466×466 round AMOLED).
 
