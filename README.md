@@ -136,4 +136,4 @@ Prefer a finished Bog ready out of the box? Sign up at **[www.bog.cool](https://
 
 ## License
 
-This project is open-source software licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
+This project is open-source software licensed under the **GNUv3 License** — see [LICENSE](LICENSE) for details.
