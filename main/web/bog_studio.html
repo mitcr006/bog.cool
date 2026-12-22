@@ -1,0 +1,1901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Bog Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   Bog Studio — brand restyle
+   Tokens from the Bog brand guidelines:
+   ink #111111 · Bog Green #35C74A · cream #FFF3D6 · paper #FFFAF0
+   hat brown #92602F · pink #FF5C8A · studio green #7CF29C
+   Poppins (Google Fonts, progressive enhancement) + system fallbacks.
+   NOTE: --accent is still set at runtime by the app (user accent
+   picker); it defaults to Bog Green here.
+   ============================================================ */
+:root{
+  --bg:#FFF3D6;--card:#FFFAF0;--card2:#FFF3D6;--well:#FBEFC8;
+  --line:rgba(17,17,17,.16);--ink:#111111;
+  --text:#111111;--muted:#71644E;--accent:#35C74A;--accent-deep:#1D7A2C;
+  --danger:#FF5C8A;--danger-deep:#A4133C;
+  --brown:#92602F;--amber:#B07C10;--amber-line:#E3B93E;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:"Poppins",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,system-ui,sans-serif;
+  padding-bottom:88px;overscroll-behavior:none;
+}
+.wrap{max-width:580px;margin:0 auto;padding:14px 14px 28px}
+header{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:var(--card);
+  border:2px solid var(--ink);border-radius:24px;padding:14px 16px;margin-bottom:14px;
+  box-shadow:0 5px 0 rgba(17,17,17,.9);
+}
+.brand{display:flex;align-items:center;gap:12px}
+.avatar{
+  width:46px;height:46px;border-radius:50%;background:#0A0A0A;
+  border:3px solid var(--accent);display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:5px;box-shadow:0 0 0 2px rgba(17,17,17,.9),0 0 18px color-mix(in srgb,var(--accent) 35%,transparent);
+}
+.eyes{display:flex;gap:7px}
+.eye{width:7px;height:10px;border-radius:4px;background:var(--accent)}
+.mouth{width:14px;height:5px;border-bottom:2.5px solid var(--accent);border-radius:0 0 8px 8px}
+h1{margin:0;font-size:19px;letter-spacing:.2px}
+h1.wordmark{
+  font-weight:800;font-size:27px;letter-spacing:-.5px;line-height:1;color:var(--ink);
+}
+h1.wordmark .wm-stop{color:var(--accent)}
+h1.wordmark .wm-sub{
+  font-size:14px;font-weight:700;color:var(--brown);letter-spacing:.6px;margin-left:7px;
+}
+.sub{font-size:12px;color:var(--muted);margin-top:3px;font-weight:600}
+.home-btn{
+  background:var(--ink);color:#FFF3D6;
+  border:2px solid var(--ink);
+  border-radius:999px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer;
+  font-family:inherit;box-shadow:0 3px 0 rgba(17,17,17,.35);
+}
+.home-btn:active{transform:translateY(2px);box-shadow:none}
+.tabs{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:5px;margin-bottom:14px;
+}
+.tab{
+  border:none;background:transparent;color:var(--muted);font-weight:700;font-size:14px;
+  font-family:inherit;
+  padding:10px;border-radius:13px;cursor:pointer;transition:.15s;
+}
+.tab.active{background:var(--ink);color:#FFF3D6}
+.panel{display:none}.panel.active{display:block}
+
+/* Creator Hero Card */
+.creator{
+  background:radial-gradient(circle at top right,color-mix(in srgb,var(--accent) 16%,transparent),transparent 58%),var(--card);
+  border:2px solid var(--ink);
+  border-radius:24px;padding:15px;margin-bottom:14px;
+  box-shadow:0 5px 0 rgba(17,17,17,.9);
+}
+.creator-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.creator-title{font-size:15.5px;font-weight:800;letter-spacing:.1px;display:flex;align-items:center;gap:8px}
+.slot-pill{
+  font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;
+  background:color-mix(in srgb,var(--accent) 18%,transparent);
+  color:var(--accent-deep);border:1.5px solid color-mix(in srgb,var(--accent) 55%,transparent);
+  white-space:nowrap;
+}
+.mode-badge{
+  font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;
+  background:#FFF0C2;color:#7A5B00;border:1px solid var(--amber-line);
+  display:none;
+}
+.mode-badge.show{display:inline-block}
+.prompt-row{display:flex;gap:8px;align-items:stretch}
+.prompt-box{
+  flex:1;min-height:54px;max-height:96px;resize:vertical;
+  background:#FFFDF6;border:2px solid var(--line);border-radius:14px;
+  color:var(--text);font-family:inherit;font-size:14px;line-height:1.35;
+  padding:10px 12px;outline:none;transition:.15s;
+}
+.prompt-box:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.gen-btn{
+  flex:0 0 auto;border:2px solid var(--ink);border-radius:999px;padding:0 16px;
+  background:var(--accent);color:var(--ink);font-weight:800;font-size:13.5px;
+  font-family:inherit;box-shadow:0 3px 0 rgba(17,17,17,.9);
+  cursor:pointer;transition:.15s;
+}
+.gen-btn:active{transform:translateY(2px);box-shadow:none}
+.inspo{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.inspo::-webkit-scrollbar{display:none}
+.inspo-chip{
+  flex:0 0 auto;background:var(--card);border:1.5px solid var(--line);color:var(--muted);
+  border-radius:999px;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;
+}
+.inspo-chip:hover,.inspo-chip:active{border-color:var(--accent);color:var(--ink)}
+
+.preview-area{
+  display:flex;flex-direction:column;align-items:center;gap:10px;margin:10px 0 12px;
+}
+.preview-ring{
+  position:relative;width:228px;height:228px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  background:#050505;border:4px solid color-mix(in srgb,var(--accent) 55%,#111111);
+  box-shadow:0 0 0 3px rgba(17,17,17,.9),0 0 28px color-mix(in srgb,var(--accent) 25%,transparent),inset 0 0 18px rgba(0,0,0,.8);
+  transition:transform .2s ease,border-color .25s ease;
+}
+.preview-ring.pulse{transform:scale(1.045)}
+#previewCanvas{
+  width:220px;height:220px;border-radius:50%;display:block;touch-action:none;cursor:pointer;
+}
+.preview-hint{font-size:11px;color:var(--muted);margin-top:-4px;font-weight:600}
+.spec-summary{
+  font-size:12px;color:#FFF3D6;background:var(--ink);border:2px solid var(--ink);
+  border-radius:999px;padding:5px 12px;text-align:center;max-width:100%;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.spec-summary b{color:var(--accent)}
+
+details.tune{
+  background:var(--well);border:1.5px solid var(--line);border-radius:14px;
+  padding:8px 12px;margin-bottom:12px;
+}
+details.tune summary{
+  cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted);
+  list-style:none;display:flex;align-items:center;justify-content:space-between;user-select:none;
+}
+details.tune summary::-webkit-details-marker{display:none}
+details.tune[open] summary{color:var(--text);margin-bottom:10px}
+.tune-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field.full{grid-column:1 / -1}
+.field label{font-size:11px;color:var(--muted);font-weight:650;display:flex;justify-content:space-between}
+.field input[type=text],.field select{
+  background:#FFFDF6;border:1.5px solid var(--line);border-radius:10px;
+  color:var(--text);font-size:13px;padding:7px 9px;outline:none;font-family:inherit;width:100%;
+}
+.field input[type=text]:focus,.field select:focus{border-color:var(--accent)}
+.color-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;grid-column:1 / -1}
+.color-box{display:flex;align-items:center;gap:6px;background:#FFFDF6;border:1.5px solid var(--line);border-radius:10px;padding:4px 8px}
+.color-box span{font-size:11px;color:var(--muted);font-weight:650}
+.color-box input[type=color]{border:none;background:none;width:28px;height:24px;padding:0;cursor:pointer;margin-left:auto}
+.field input[type=range]{margin:2px 0 0;height:5px}
+
+.action-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.chk-lbl{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);font-weight:600;cursor:pointer}
+.chk-lbl input{accent-color:var(--accent);width:16px;height:16px}
+.action-btns{display:flex;gap:8px;flex:1;justify-content:flex-end;min-width:190px}
+.primary-btn{
+  border:2px solid var(--ink);border-radius:999px;padding:10px 16px;font-weight:800;font-size:13.5px;
+  background:var(--accent);color:var(--ink);cursor:pointer;transition:.15s;font-family:inherit;
+  box-shadow:0 3px 0 rgba(17,17,17,.9);
+}
+.primary-btn:disabled{opacity:.45;cursor:not-allowed}
+.primary-btn:active:not(:disabled){transform:translateY(2px);box-shadow:none}
+.ghost-btn{
+  border:2px solid var(--ink);background:var(--card);color:var(--text);
+  border-radius:999px;padding:10px 13px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;
+}
+.ghost-btn:active{transform:scale(.97)}
+.full-warn{font-size:11.5px;color:#7A5B00;font-weight:600;margin-top:8px;display:none}
+.full-warn.show{display:block}
+
+/* Catalogue */
+.filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.chip{
+  flex:0 0 auto;border:1.5px solid var(--line);background:var(--card);color:var(--muted);
+  border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;
+}
+.chip.active{background:color-mix(in srgb,var(--accent) 20%,transparent);border-color:var(--accent);color:var(--accent-deep)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.stat-pill{font-size:12.5px;color:var(--muted);font-weight:600}
+.bar-btns{display:flex;gap:6px}
+.sm-btn{
+  background:var(--card);border:1.5px solid var(--ink);color:var(--text);
+  border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;
+}
+.sm-btn:active{transform:scale(.96)}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{
+  display:flex;align-items:center;gap:9px;background:var(--card);
+  border:2px solid var(--line);border-radius:18px;padding:10px 11px;
+  transition:opacity .15s,border-color .15s,transform .12s;user-select:none;
+}
+.item.custom-item{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.item.disabled{opacity:.48}
+.item.dragging{border-color:var(--accent);background:#FFFDF6;box-shadow:0 8px 24px rgba(146,96,47,.28)}
+.handle{
+  width:24px;height:34px;display:flex;align-items:center;justify-content:center;
+  color:var(--muted);font-size:18px;cursor:grab;touch-action:none;flex-shrink:0;
+}
+.dot{width:11px;height:11px;border-radius:50%;flex-shrink:0;box-shadow:inset 0 0 0 1.5px rgba(17,17,17,.18)}
+.info{flex:1;min-width:0}
+.name-row{display:flex;align-items:center;gap:6px;min-width:0}
+.name{font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbadge{
+  flex-shrink:0;font-size:9.5px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:999px;
+  background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent-deep);
+  border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);
+}
+.meta{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.order-btns{display:flex;gap:4px;flex-wrap:nowrap}
+.ic-btn{
+  width:29px;height:29px;border-radius:999px;border:1.5px solid var(--line);background:var(--card2);
+  color:var(--text);font-size:12.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  font-family:inherit;
+}
+.ic-btn.play{color:var(--accent-deep);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.ic-btn.del{color:var(--danger-deep);border-color:color-mix(in srgb,var(--danger) 50%,transparent)}
+.ic-btn:active{transform:scale(.92)}
+.switch{position:relative;width:44px;height:26px;flex-shrink:0;cursor:pointer}
+.switch input{opacity:0;width:0;height:0}
+.track{position:absolute;inset:0;border-radius:999px;background:#DCC998;transition:.18s;box-shadow:inset 0 0 0 1.5px rgba(17,17,17,.15)}
+.track:before{
+  content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;
+  border-radius:50%;background:#FFFAF0;transition:.18s;box-shadow:0 1px 3px rgba(17,17,17,.3);
+}
+.switch input:checked + .track{background:var(--accent)}
+.switch input:checked + .track:before{transform:translateX(18px);background:#111111}
+
+/* Settings */
+.card{
+  background:var(--card);border:2px solid var(--ink);border-radius:22px;
+  padding:16px;margin-bottom:12px;box-shadow:0 4px 0 rgba(17,17,17,.9);
+}
+.card h2{margin:0 0 12px;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--brown)}
+.row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:14px;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom:14px}
+.swatches{display:flex;justify-content:space-between;gap:10px;margin:4px 0 6px}
+.swatch{
+  width:42px;height:42px;border-radius:50%;border:3px solid rgba(17,17,17,.15);cursor:pointer;transition:.15s;
+}
+.swatch.active{border-color:var(--ink);transform:scale(1.1);box-shadow:0 0 0 3px var(--card),0 0 0 5.5px var(--ink)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.seg button{
+  padding:10px 6px;border-radius:999px;border:1.5px solid var(--line);
+  background:var(--card2);color:var(--muted);font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;
+}
+.seg button.active{background:var(--accent);color:var(--ink);border-color:var(--ink)}
+.toast{
+  position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(20px);
+  background:var(--ink);border:2px solid var(--accent);color:#FFF3D6;
+  padding:10px 18px;border-radius:999px;font-size:13px;font-weight:700;
+  opacity:0;pointer-events:none;transition:.2s;box-shadow:0 8px 28px rgba(17,17,17,.35);z-index:50;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.empty{text-align:center;color:var(--muted);padding:22px 12px;font-size:13.5px;font-weight:600;background:var(--card);border:2px dashed var(--line);border-radius:18px}
+
+/* Status value pills: the app sets pale status colours (#4ade80 / #ffd166)
+   inline from JS for these ids — give them the device's black screen
+   as a backdrop so those colours stay readable on cream. */
+#nwStatus,#secNvs,#secAp,#secAuth,#fwSlot{
+  background:#0A0A0A;border-radius:999px;padding:3px 11px;font-size:12.5px;font-weight:700;
+}
+
+/* Wi-Fi Setup Card */
+.wifi-card{
+  background:radial-gradient(circle at top left,color-mix(in srgb,var(--accent) 15%,transparent),transparent 62%),var(--card);
+  border:2px solid var(--brown);border-radius:22px;padding:15px;margin-bottom:14px;
+  box-shadow:0 4px 0 rgba(146,96,47,.55);
+}
+.wifi-card.hidden{display:none}
+.wifi-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.wifi-hd h3{margin:0;font-size:15.5px;font-weight:800;display:flex;align-items:center;gap:8px}
+.wifi-sub{font-size:12.5px;color:var(--muted);margin:0 0 10px;line-height:1.4}
+.net-list{
+  display:flex;flex-direction:column;gap:6px;max-height:210px;overflow-y:auto;
+  margin-bottom:10px;padding-right:2px;
+}
+.net-item{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:#FFFDF6;border:1.5px solid var(--line);border-radius:12px;
+  padding:9px 11px;cursor:pointer;color:var(--text);text-align:left;width:100%;
+  font-family:inherit;font-size:13.5px;font-weight:600;
+}
+.net-item.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,#FFFDF6)}
+.net-meta{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);flex-shrink:0}
+.bars{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
+.bar-s{width:3px;border-radius:1px;background:#E2D3A4}
+.bar-s.on{background:var(--accent)}
+.wifi-form{display:flex;flex-direction:column;gap:8px}
+.wifi-inp{
+  width:100%;background:#FFFDF6;border:1.5px solid var(--line);border-radius:11px;
+  color:var(--text);font-size:13.5px;padding:9px 11px;outline:none;font-family:inherit;
+}
+.wifi-inp:focus{border-color:var(--accent)}
+.pw-wrap{display:flex;gap:6px;align-items:center}
+.pw-wrap .wifi-inp{flex:1}
+.wifi-actions{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:2px}
+.wifi-status{
+  margin-top:10px;padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.45;display:none;
+}
+.wifi-status.show{display:block}
+.wifi-status.info{background:rgba(146,96,47,.13);border:1.5px solid var(--brown);color:var(--ink)}
+.wifi-status.err{background:rgba(255,92,138,.13);border:1.5px solid var(--danger);color:var(--danger-deep)}
+.wifi-status.ok{background:rgba(53,199,74,.14);border:1.5px solid var(--accent);color:#175C23}
+.wifi-link{
+  display:inline-block;margin-top:8px;padding:8px 14px;border-radius:999px;
+  background:var(--accent);color:var(--ink);border:2px solid var(--ink);text-decoration:none;font-weight:800;font-size:13px;
+}
+.net-btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.danger-btn{
+  border:1.5px solid color-mix(in srgb,var(--danger) 55%,transparent);
+  background:rgba(255,92,138,.12);color:var(--danger-deep);
+  border-radius:999px;padding:9px 13px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;
+}
+.link-txt{color:var(--accent-deep);text-decoration:none;font-weight:700}
+
+/* OTA Firmware Update Card */
+.ota-drop{
+  border:2px dashed color-mix(in srgb,var(--accent) 60%,var(--line));
+  border-radius:14px;padding:12px;text-align:center;background:var(--well);
+  cursor:pointer;display:block;margin:8px 0 10px;transition:.15s;
+}
+.ota-drop:hover,.ota-drop.drag{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--well))}
+.ota-drop input{display:none}
+.ota-file-lbl{font-size:13px;font-weight:700;color:var(--text)}
+.ota-file-sub{font-size:11.5px;color:var(--muted);margin-top:3px}
+.prog-wrap{height:10px;border-radius:999px;background:#E7D9AC;overflow:hidden;margin-top:10px;display:none}
+.prog-wrap.show{display:block}
+.prog-bar{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),#7CF29C);transition:width .18s}
+.ota-msg{font-size:12.5px;margin-top:8px;color:var(--muted);display:none}
+.ota-msg.show{display:block}
+.ota-msg.ok{color:#1D7A2C;font-weight:700}
+.ota-msg.err{color:var(--danger-deep);font-weight:700}
+/* Pairing PIN Modal */
+.pin-overlay{
+  position:fixed;inset:0;z-index:50;background:rgba(17,17,17,.55);
+  backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:18px;
+}
+.pin-overlay.show{display:flex}
+.pin-modal{
+  width:100%;max-width:340px;background:var(--card);border:2.5px solid var(--amber-line);
+  border-radius:22px;padding:18px;box-shadow:0 20px 50px rgba(17,17,17,.4);text-align:center;
+}
+.pin-modal h3{font-size:17px;margin-bottom:6px;color:var(--ink);font-weight:800}
+.pin-modal p{font-size:12.5px;color:var(--muted);line-height:1.4;margin-bottom:12px}
+.pin-inp{
+  width:100%;background:#0A0A0A;border:2px solid var(--line);border-radius:14px;
+  color:var(--accent);font-size:28px;font-weight:800;letter-spacing:8px;text-align:center;
+  padding:12px;outline:none;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+.pin-inp:focus{border-color:var(--amber-line)}
+.pin-err{font-size:12px;color:var(--danger-deep);font-weight:600;min-height:18px;margin:8px 0 10px}
+.pin-actions{display:flex;gap:8px}
+.pin-actions button{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="avatar"><div class="eyes"><div class="eye"></div><div class="eye"></div></div><div class="mouth"></div></div>
+      <div>
+        <h1 class="wordmark">bog<span class="wm-stop">.</span><span class="wm-sub">studio</span></h1>
+        <div class="sub" id="devSub">Connecting...</div>
+      </div>
+    </div>
+    <button class="home-btn" onclick="launch(-1)">Face</button>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" id="tabF" onclick="switchTab('f')">Fidgets</button>
+    <button class="tab" id="tabD" onclick="switchTab('d')">Device</button>
+  </div>
+
+  <div class="panel active" id="panelF">
+    <section class="wifi-card hidden" id="wifiBanner"></section>
+    <section class="creator" id="creatorCard">
+      <div class="creator-hd">
+        <div class="creator-title">
+          <span>Create a Custom Fidget</span>
+          <span class="mode-badge" id="editBadge">Editing</span>
+        </div>
+        <span class="slot-pill" id="slotPill">0 / 8 custom</span>
+      </div>
+
+      <div class="prompt-row">
+        <textarea class="prompt-box" id="promptInput" maxlength="63" placeholder="Describe your fidget... e.g. neon pink galaxy orbits with chime sounds"></textarea>
+        <button class="gen-btn" onclick="generateFromPrompt()">Generate</button>
+      </div>
+
+      <div class="inspo" id="inspoBar"></div>
+
+      <div class="preview-area">
+        <div class="preview-ring" id="previewRing">
+          <canvas id="previewCanvas" width="220" height="220"></canvas>
+        </div>
+        <div class="preview-hint">Tap or drag inside the round screen to try it</div>
+        <div class="spec-summary" id="specSummary"></div>
+      </div>
+
+      <details class="tune" id="tuneDrawer">
+        <summary><span>Fine-Tune Spec</span><span>⌄</span></summary>
+        <div class="tune-grid">
+          <div class="field full">
+            <label for="fName">Name (max 15 chars)</label>
+            <input type="text" id="fName" maxlength="15" oninput="syncFromControls()">
+          </div>
+          <div class="field">
+            <label for="fEngine">Engine</label>
+            <select id="fEngine" onchange="syncFromControls(true)"></select>
+          </div>
+          <div class="field">
+            <label for="fShape">Shape</label>
+            <select id="fShape" onchange="syncFromControls()"></select>
+          </div>
+          <div class="field">
+            <label for="fSound">Sound</label>
+            <select id="fSound" onchange="syncFromControls()"></select>
+          </div>
+          <div class="field">
+            <label for="fTouch">Touch Behavior</label>
+            <select id="fTouch" onchange="syncFromControls()"></select>
+          </div>
+          <div class="color-row">
+            <label class="color-box"><span>Color 1</span><input type="color" id="fColor1" oninput="syncFromControls()"></label>
+            <label class="color-box"><span>Color 2</span><input type="color" id="fColor2" oninput="syncFromControls()"></label>
+            <label class="color-box"><span>BG</span><input type="color" id="fBg" oninput="syncFromControls()"></label>
+          </div>
+          <div class="field">
+            <label for="fCount">Density <span id="vCount">18</span></label>
+            <input type="range" id="fCount" min="4" max="48" oninput="syncFromControls(true)">
+          </div>
+          <div class="field">
+            <label for="fSpeed">Speed <span id="vSpeed">55</span></label>
+            <input type="range" id="fSpeed" min="10" max="100" oninput="syncFromControls()">
+          </div>
+          <div class="field">
+            <label for="fSize">Size <span id="vSize">50</span></label>
+            <input type="range" id="fSize" min="10" max="100" oninput="syncFromControls()">
+          </div>
+          <div class="field">
+            <label for="fSym">Symmetry</label>
+            <select id="fSym" onchange="syncFromControls(true)">
+              <option value="1">1-fold</option>
+              <option value="2">2-fold</option>
+              <option value="4">4-fold</option>
+              <option value="6">6-fold</option>
+              <option value="8">8-fold</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fTilt">Tilt React <span id="vTilt">50</span></label>
+            <input type="range" id="fTilt" min="0" max="100" oninput="syncFromControls()">
+          </div>
+          <div class="field">
+            <label for="fGlow">Glow / Trail <span id="vGlow">65</span></label>
+            <input type="range" id="fGlow" min="0" max="100" oninput="syncFromControls()">
+          </div>
+          <div class="field full">
+            <label for="fHaptic">Haptic Effect (optional)</label>
+            <select id="fHaptic" onchange="syncFromControls()"></select>
+          </div>
+        </div>
+      </details>
+
+      <div class="action-row">
+        <label class="chk-lbl"><input type="checkbox" id="launchChk" checked>Launch on Bog</label>
+        <div class="action-btns">
+          <button class="ghost-btn" id="cancelEditBtn" style="display:none" onclick="cancelEdit()">Cancel</button>
+          <button class="primary-btn" id="saveCustomBtn" onclick="saveCustomFidget()">Add Custom Fidget to Homepage</button>
+        </div>
+      </div>
+      <div class="full-warn" id="fullWarn">All 8 custom slots are used. Edit or delete one below to create a new fidget.</div>
+    </section>
+
+    <div class="filters" id="catBar"></div>
+    <div class="bar">
+      <div class="stat-pill" id="enabledStat">0 / 32 enabled</div>
+      <div class="bar-btns">
+        <button class="sm-btn" onclick="setAll(true)">All On</button>
+        <button class="sm-btn" onclick="setAll(false)">All Off</button>
+        <button class="sm-btn" onclick="resetOrder()">Reset</button>
+      </div>
+    </div>
+    <div class="list" id="fidgetList"></div>
+  </div>
+
+  <div class="panel" id="panelD">
+    <div class="card">
+      <h2>Accent Colour</h2>
+      <div class="swatches" id="swatchRow"></div>
+    </div>
+    <div class="card">
+      <h2>Display &amp; Audio</h2>
+      <div class="row"><span>Brightness</span><span id="brightVal">95%</span></div>
+      <input type="range" id="brightRng" min="15" max="100" oninput="onPrefInput()" onchange="savePrefs()">
+      <div class="row"><span>Volume</span><span id="volVal">68%</span></div>
+      <input type="range" id="volRng" min="0" max="100" oninput="onPrefInput()" onchange="savePrefs()">
+      <div class="row" style="margin-top:4px">
+        <span>Mute All Sound</span>
+        <label class="switch"><input type="checkbox" id="muteChk" onchange="savePrefs()"><span class="track"></span></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Haptics</h2>
+      <div class="row" style="margin-bottom:10px">
+        <span>Haptics</span>
+        <label class="switch"><input type="checkbox" id="hapChk" onchange="savePrefs()"><span class="track"></span></label>
+      </div>
+      <div class="row"><span>Intensity</span><span id="hapVal">80%</span></div>
+      <input type="range" id="hapRng" min="0" max="100" style="margin-bottom:4px" oninput="onPrefInput()" onchange="savePrefs()">
+    </div>
+    <div class="card">
+      <h2>Sleep Timeout</h2>
+      <div class="seg" id="sleepSeg">
+        <button data-v="0" onclick="setSleep(0)">90s / 5m</button>
+        <button data-v="1" onclick="setSleep(1)">3m / 10m</button>
+        <button data-v="2" onclick="setSleep(2)">Always On</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Wi-Fi &amp; Network</h2>
+      <div class="row"><span>Status</span><span id="nwStatus" style="color:var(--muted)">—</span></div>
+      <div class="row"><span>Address</span><span><a class="link-txt" href="http://bog.local/">http://bog.local/</a></span></div>
+      <div class="row" style="margin-bottom:4px"><span>IP Address</span><span id="nwIp" style="color:var(--muted);font-size:13px">—</span></div>
+      <div class="net-btn-row">
+        <button class="sm-btn" onclick="openDeviceWifiPicker()">Change Wi-Fi</button>
+        <button class="sm-btn" id="apToggleBtn" onclick="toggleSetupAp()">Start Setup Hotspot</button>
+        <button class="danger-btn" onclick="forgetWifi()">Forget Wi-Fi</button>
+      </div>
+      <div id="deviceWifiSlot" style="margin-top:12px;display:none"></div>
+    </div>
+    <div class="card">
+      <h2>Firmware Update (OTA)</h2>
+      <div class="row"><span>Active Slot</span><span id="fwSlot" style="color:var(--accent)">—</span></div>
+      <div class="row"><span>Version</span><span id="fwVer" style="color:var(--muted)">—</span></div>
+      <div class="row" style="margin-bottom:6px"><span>Built</span><span id="fwBuilt" style="color:var(--muted);font-size:12px">—</span></div>
+      <label class="ota-drop" id="otaDrop">
+        <input type="file" id="otaFile" accept=".bin" onchange="onOtaFilePick()">
+        <div class="ota-file-lbl" id="otaFileLbl">Choose or drop bog_fidget.bin</div>
+        <div class="ota-file-sub" id="otaFileSub">Wireless dual-slot update with auto-rollback</div>
+      </label>
+      <button class="primary-btn" id="otaUploadBtn" style="width:100%" onclick="uploadOtaFile()">Upload &amp; Flash Firmware</button>
+      <div class="prog-wrap" id="otaProgWrap"><div class="prog-bar" id="otaProgBar"></div></div>
+      <div class="ota-msg" id="otaStatusMsg"></div>
+      <details class="tune" style="margin:10px 0 0">
+        <summary><span>Or flash from URL</span><span>⌄</span></summary>
+        <div class="wifi-form" style="margin-top:6px">
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.35">Paste a direct download link to a hosted <b>.bin</b> file (e.g. GitHub Release). To flash a file from your computer, use the picker above.</div>
+          <input class="wifi-inp" id="otaUrlInp" type="url" placeholder="https://.../bog_fidget.bin">
+          <button class="sm-btn" id="otaUrlBtn" onclick="startUrlOta()">Download &amp; Flash</button>
+        </div>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Security</h2>
+      <div class="row"><span>NVS Encryption</span><span id="secNvs" style="color:var(--muted)">—</span></div>
+      <div class="row"><span>Setup Hotspot</span><span id="secAp" style="color:#4ade80">WPA2-PSK</span></div>
+      <div class="row"><span>Flash / Secure Boot</span><span id="secHw" style="color:var(--muted);font-size:12.5px">—</span></div>
+      <div class="row" style="margin-bottom:8px"><span>Protected Actions</span><span id="secAuth" style="color:var(--muted)">—</span></div>
+      <div class="net-btn-row" style="margin-top:4px">
+        <button class="sm-btn" id="secUnlockBtn" onclick="requestUnlock()">Unlock with PIN</button>
+        <button class="danger-btn" id="secLockBtn" style="display:none" onclick="lockSession()">Lock Session</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Stats</h2>
+      <div class="row"><span>Total Fidgets</span><span id="stTot">0</span></div>
+      <div class="row"><span>Flappy Best</span><span id="stFlap">0</span></div>
+      <div class="row" style="margin-bottom:0"><span>Device ID</span><span id="stId" style="color:var(--muted);font-size:12px"></span></div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Saved to Bog</div>
+<div class="pin-overlay" id="pinModal">
+  <div class="pin-modal">
+    <h3>Enter Pairing PIN</h3>
+    <p id="pinModalSub">Check Bog's round screen for the 6-digit PIN to authorize this action.</p>
+    <input class="pin-inp" id="pinInp" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+    <div class="pin-err" id="pinErr"></div>
+    <div class="pin-actions">
+      <button type="button" class="ghost-btn" onclick="cancelPinModal()">Cancel</button>
+      <button type="button" class="primary-btn" id="pinVerifyBtn" onclick="submitPinModal()">Verify</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ACCENTS=["#00f5d4","#38bdf8","#ff5c8a","#ffd166","#a78bfa","#4ade80"];
+const CATS=["All","Custom","Classic","Utility","Tactile","IMU","Calm","Games"];
+const ENGINES=["Orbit","Ripple","Pop","Spring","Trail","Dial","Swarm","Strum"];
+const SHAPES=["Circle","Diamond","Square","Star","Ring"];
+const SOUNDS=["Chime","Pop","Click","Boing","Zap","Pluck","Silent"];
+const HAPTICS=["none","tick","click","clack","pop","double","success","error","alarm","heartbeat"];
+const HAPTIC_LABELS=["None","Tick","Click","Clack","Pop","Double","Success","Error","Alarm","Heartbeat"];
+const TOUCHES=["Attract","Repel","Spawn","Swirl"];
+const INSPO=[
+  "Neon Galaxy Orbits",
+  "Ocean Zen Ripples",
+  "Candy Star Pop-It",
+  "Electric Synth Harp",
+  "Golden Firefly Swarm",
+  "Brass Safe Dial",
+  "Cyber Laser Mandala",
+  "Squishy Mango Blob"
+];
+
+let state=null, curCat="All", saveTimer=null, editingSlot=-1;
+let draftSpec=null;
+
+function escHtml(s){
+  return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function hashStr(str){
+  let h=2166136261>>>0;
+  for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}
+  return h>>>0;
+}
+
+const PALETTES=[
+  {keys:["galaxy","space","cosmic","nebula","planet","cosmos"],c1:"#c084fc",c2:"#38bdf8",bg:"#050311"},
+  {keys:["ocean","sea","water","wave","aqua","marine","pool"],c1:"#22d3ee",c2:"#3b82f6",bg:"#020b14"},
+  {keys:["sunset","dusk","peach","warm","horizon"],c1:"#fb923c",c2:"#f43f5e",bg:"#12050a"},
+  {keys:["forest","jungle","moss","leaf","nature","pine"],c1:"#4ade80",c2:"#a3e635",bg:"#030b06"},
+  {keys:["candy","bubblegum","sweet","lollipop","sugar"],c1:"#ff5c8a",c2:"#60a5fa",bg:"#110510"},
+  {keys:["cyber","synthwave","vapor","retro","matrix","tron"],c1:"#00f5d4",c2:"#f472b6",bg:"#050612"},
+  {keys:["lava","fire","flame","magma","volcano","ember"],c1:"#ff6b35",c2:"#ffd166",bg:"#120403"},
+  {keys:["ice","frost","snow","arctic","winter","glacier","crystal"],c1:"#7dd3fc",c2:"#e0f2fe",bg:"#040a14"},
+  {keys:["gold","brass","royal","luxury","amber","honey","golden"],c1:"#fbbf24",c2:"#fde68a",bg:"#0d0902"},
+  {keys:["pastel","soft","dream","cloud","cotton"],c1:"#f9a8d4",c2:"#a5f3fc",bg:"#0a0914"},
+  {keys:["mono","monochrome","silver","chrome","minimal","zen","bw"],c1:"#e2e8f0",c2:"#64748b",bg:"#05070a"},
+  {keys:["sakura","cherry","blossom","petal","spring"],c1:"#fda4af",c2:"#f472b6",bg:"#11060b"},
+  {keys:["mint","fresh","eucalyptus","teal"],c1:"#00f5d4",c2:"#34d399",bg:"#020e0c"},
+  {keys:["mango","citrus","tropical","orange","tangerine"],c1:"#ffb703",c2:"#fb5607",bg:"#120802"},
+  {keys:["emerald","jade","gem","green"],c1:"#10b981",c2:"#6ee7b7",bg:"#020d09"},
+  {keys:["lavender","lilac","violet","purple","amethyst"],c1:"#a78bfa",c2:"#e879f9",bg:"#080412"},
+  {keys:["pink","magenta","rose","berry","neon pink"],c1:"#ff4d94",c2:"#c084fc",bg:"#11040c"},
+  {keys:["electric","volt","lightning","laser","plasma"],c1:"#38bdf8",c2:"#fde047",bg:"#030814"},
+  {keys:["rainbow","prism","aurora","disco","party"],c1:"#ff5c8a",c2:"#00f5d4",bg:"#060911"},
+  {keys:["blood","ruby","crimson","red","cherry"],c1:"#f43f5e",c2:"#fb923c",bg:"#110305"},
+  {keys:["blue","sapphire","cobalt","sky","midnight"],c1:"#38bdf8",c2:"#818cf8",bg:"#030714"}
+];
+
+const STOP_WORDS=new Set([
+  "a","an","the","with","and","or","of","for","to","in","on","that","my","like",
+  "super","very","really","little","make","create","fidget","sounds","sound","mode",
+  "style","vibe","vibes","feeling","feels","some","lots","big","small","fast","slow"
+]);
+
+function describeToSpec(text){
+  const raw=String(text||"").trim();
+  const s=raw.toLowerCase();
+  const h=hashStr(s||"bog");
+
+  const has=(list)=>list.some(k=>s.includes(k));
+  const engineRules=[
+    {e:4,k:["mandala","kaleidoscope","draw","ribbon","laser","trail","sketch","symmetr","paint","neon line"]},
+    {e:7,k:["harp","strum","string","guitar","piano","music","synth","chord","melody","bar"]},
+    {e:5,k:["dial","safe","knob","wheel","ratchet","gear","compass","clock","vault","detent","click wheel"]},
+    {e:2,k:["pop","bubble","pop-it","popit","wrap","button","gem","press","grid","push","clicker"]},
+    {e:3,k:["spring","blob","jelly","squish","bounce","elastic","wobble","pendulum","goo","slime","mochi"]},
+    {e:1,k:["ripple","wave","pond","water","drop","rain","ocean","splash","pool","ring"]},
+    {e:6,k:["swarm","firefl","spark","bug","flock","bee","fairy","dust","confetti","ember","glitter","snow"]},
+    {e:0,k:["orbit","planet","galaxy","star","solar","atom","moon","gravity","ring","cosmos","space"]}
+  ];
+  let engine=h%8;
+  for(const r of engineRules){if(has(r.k)){engine=r.e;break;}}
+
+  let shape=h%5;
+  if(has(["star","sparkle","galaxy","magic","fairy","astro"])) shape=3;
+  else if(has(["diamond","gem","crystal","prism","shard","jewel"])) shape=1;
+  else if(has(["square","block","pixel","cube","tile","retro","button"])) shape=2;
+  else if(has(["ring","halo","hoop","donut","ripple","pulse"])) shape=4;
+  else if(has(["circle","bubble","orb","ball","pearl","planet","blob","dot"])) shape=0;
+
+  let sound=[0,0,1,3,0,2,0,5][engine];
+  if(has(["silent","quiet","mute","no sound","hush"])) sound=6;
+  else if(has(["zap","laser","electric","plasma","buzz","sci-fi","scifi"])) sound=4;
+  else if(has(["pluck","harp","guitar","string","synth"])) sound=5;
+  else if(has(["boing","spring","jelly","bounce","squish","wobble"])) sound=3;
+  else if(has(["click","dial","safe","tick","clack","gear","brass","ratchet"])) sound=2;
+  else if(has(["pop","bubble","snap","candy"])) sound=1;
+  else if(has(["chime","bell","zen","calm","sparkle","fairy","ocean","music"])) sound=0;
+
+  let touch_mode=0;
+  if(has(["repel","scatter","push","dodge","away","flee","boom"])) touch_mode=1;
+  else if(has(["spawn","burst","explode","emit","firework","shoot","spray"])) touch_mode=2;
+  else if(has(["swirl","vortex","tornado","spin","whirl","twist","stir"])) touch_mode=3;
+  else if(has(["attract","pull","magnet","follow","gather","draw"])) touch_mode=0;
+  else touch_mode=(engine===6)?1:(engine===0?3:0);
+
+  let pal=PALETTES[h%PALETTES.length];
+  for(const p of PALETTES){if(has(p.keys)){pal=p;break;}}
+  let color1=pal.c1, color2=pal.c2, bg_hex=pal.bg;
+  if(has(["neon","glow"]) && !has(["pastel","mono"])){bg_hex="#04050d";}
+
+  let speed=55;
+  if(has(["hyper","fast","speed","chaotic","crazy","turbo","wild","rapid","quick"])) speed=85;
+  else if(has(["slow","calm","zen","gentle","chill","sleep","soft","lazy","relax","drift"])) speed=28;
+
+  let count=engine===2?19:(engine===5?18:(engine===7?24:22));
+  if(has(["dense","swarm","many","lot","tons","packed","crowd","storm","heavy"])) count=40;
+  else if(has(["minimal","few","solo","simple","sparse","tiny set"])) count=10;
+
+  let size=50;
+  if(has(["tiny","mini","micro","delicate","fine","small","thin"])) size=28;
+  else if(has(["big","giant","chunky","thick","huge","fat","jumbo","bold"])) size=78;
+
+  let symmetry=1;
+  if(has(["8-fold","8 fold","octagon","8-way"])) symmetry=8;
+  else if(has(["6-fold","6 fold","hex","snowflake","kaleidoscope","6-way"])) symmetry=6;
+  else if(has(["4-fold","4 fold","4-way","quad","mandala","diamond"])) symmetry=4;
+  else if(has(["mirror","2-fold","symmetr"])) symmetry=2;
+  else if(engine===4) symmetry=6;
+
+  let tilt_react=55;
+  if(has(["tilt","gravity","gyro","pour","roll","tip","shake"])) tilt_react=90;
+  else if(has(["static","fixed","steady","still"])) tilt_react=10;
+
+  let glow=65;
+  if(has(["neon","glow","bright","laser","plasma","radiant","firefly","electric"])) glow=92;
+  else if(has(["matte","soft","flat","subtle","minimal","chalk"])) glow=22;
+
+  const words=raw.replace(/[^a-zA-Z0-9\s-]/g," ").split(/\s+/)
+    .filter(w=>w.length>1 && !STOP_WORDS.has(w.toLowerCase()));
+  let name="Custom Fidget";
+  if(words.length>=2) name=(titleWord(words[0])+" "+titleWord(words[1]));
+  else if(words.length===1) name=titleWord(words[0]);
+  name=name.trim().slice(0,15);
+  if(!name) name="Custom";
+
+  return {
+    name,
+    prompt:raw.slice(0,63),
+    engine,shape,sound,touch_mode,
+    color1,color2,bg_hex,
+    count:clamp(count,4,48),
+    speed:clamp(speed,10,100),
+    size:clamp(size,10,100),
+    symmetry,
+    tilt_react:clamp(tilt_react,0,100),
+    glow:clamp(glow,0,100),
+    haptic:"none"
+  };
+}
+function titleWord(w){return w.charAt(0).toUpperCase()+w.slice(1).toLowerCase();}
+
+function toast(msg){
+  const t=document.getElementById("toast");
+  t.textContent=msg;t.classList.add("show");
+  clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove("show"),1900);
+}
+function switchTab(which){
+  document.getElementById("tabF").classList.toggle("active",which==="f");
+  document.getElementById("tabD").classList.toggle("active",which==="d");
+  document.getElementById("panelF").classList.toggle("active",which==="f");
+  document.getElementById("panelD").classList.toggle("active",which==="d");
+}
+function applyAccent(idx){
+  document.documentElement.style.setProperty("--accent",ACCENTS[idx]||ACCENTS[0]);
+}
+
+function initCreatorUI(){
+  const fill=(id,arr)=>{document.getElementById(id).innerHTML=arr.map((t,i)=>`<option value="${i}">${t}</option>`).join("");};
+  fill("fEngine",ENGINES);fill("fShape",SHAPES);fill("fSound",SOUNDS);fill("fTouch",TOUCHES);
+  document.getElementById("fHaptic").innerHTML=HAPTICS.map((v,i)=>`<option value="${v}">${HAPTIC_LABELS[i]}</option>`).join("");
+  document.getElementById("inspoBar").innerHTML=INSPO.map(t=>
+    `<button class="inspo-chip" onclick="useInspo('${t.replace(/'/g,"\\'")}')">${t}</button>`
+  ).join("");
+  document.getElementById("promptInput").addEventListener("keydown",e=>{
+    if(e.key==="Enter" && !e.shiftKey){e.preventDefault();generateFromPrompt();}
+  });
+  document.getElementById("promptInput").value="Neon Galaxy Orbits";
+  draftSpec=describeToSpec("Neon Galaxy Orbits");
+  applyDraftToControls();
+  resetPreviewSim();
+  startPreviewLoop();
+}
+
+function useInspo(txt){
+  document.getElementById("promptInput").value=txt;
+  generateFromPrompt();
+}
+function generateFromPrompt(){
+  const txt=document.getElementById("promptInput").value.trim();
+  if(!txt){toast("Describe a fidget first");return;}
+  draftSpec=describeToSpec(txt);
+  applyDraftToControls();
+  resetPreviewSim();
+  const ring=document.getElementById("previewRing");
+  ring.classList.remove("pulse");void ring.offsetWidth;ring.classList.add("pulse");
+  setTimeout(()=>ring.classList.remove("pulse"),220);
+}
+function applyDraftToControls(){
+  document.getElementById("fName").value=draftSpec.name;
+  document.getElementById("fEngine").value=String(draftSpec.engine);
+  document.getElementById("fShape").value=String(draftSpec.shape);
+  document.getElementById("fSound").value=String(draftSpec.sound);
+  document.getElementById("fTouch").value=String(draftSpec.touch_mode);
+  document.getElementById("fColor1").value=draftSpec.color1;
+  document.getElementById("fColor2").value=draftSpec.color2;
+  document.getElementById("fBg").value=draftSpec.bg_hex;
+  document.getElementById("fCount").value=String(draftSpec.count);
+  document.getElementById("fSpeed").value=String(draftSpec.speed);
+  document.getElementById("fSize").value=String(draftSpec.size);
+  document.getElementById("fSym").value=String(draftSpec.symmetry);
+  document.getElementById("fTilt").value=String(draftSpec.tilt_react);
+  document.getElementById("fGlow").value=String(draftSpec.glow);
+  document.getElementById("fHaptic").value=draftSpec.haptic||"none";
+  updateSummary();
+}
+function syncFromControls(reinit){
+  draftSpec={
+    name:(document.getElementById("fName").value.trim()||"Custom").slice(0,15),
+    prompt:document.getElementById("promptInput").value.trim().slice(0,63),
+    engine:parseInt(document.getElementById("fEngine").value,10)||0,
+    shape:parseInt(document.getElementById("fShape").value,10)||0,
+    sound:parseInt(document.getElementById("fSound").value,10)||0,
+    touch_mode:parseInt(document.getElementById("fTouch").value,10)||0,
+    color1:document.getElementById("fColor1").value,
+    color2:document.getElementById("fColor2").value,
+    bg_hex:document.getElementById("fBg").value,
+    count:parseInt(document.getElementById("fCount").value,10)||18,
+    speed:parseInt(document.getElementById("fSpeed").value,10)||55,
+    size:parseInt(document.getElementById("fSize").value,10)||50,
+    symmetry:parseInt(document.getElementById("fSym").value,10)||1,
+    tilt_react:parseInt(document.getElementById("fTilt").value,10)||50,
+    glow:parseInt(document.getElementById("fGlow").value,10)||65,
+    haptic:document.getElementById("fHaptic").value||"none"
+  };
+  updateSummary();
+  if(reinit) resetPreviewSim();
+}
+function updateSummary(){
+  document.getElementById("vCount").textContent=draftSpec.count;
+  document.getElementById("vSpeed").textContent=draftSpec.speed;
+  document.getElementById("vSize").textContent=draftSpec.size;
+  document.getElementById("vTilt").textContent=draftSpec.tilt_react;
+  document.getElementById("vGlow").textContent=draftSpec.glow;
+  document.getElementById("specSummary").innerHTML=
+    `<b>${escHtml(draftSpec.name)}</b> • ${ENGINES[draftSpec.engine]} • ${SHAPES[draftSpec.shape]} • ${SOUNDS[draftSpec.sound]} • ${TOUCHES[draftSpec.touch_mode]}`;
+  document.getElementById("previewRing").style.borderColor=draftSpec.color1;
+}
+function updateCreatorSlotState(){
+  const cnt=state?state.custom_count:0;
+  const max=state?state.custom_max:8;
+  document.getElementById("slotPill").textContent=`${cnt} / ${max} custom`;
+  const isEditing=editingSlot>=0;
+  document.getElementById("editBadge").classList.toggle("show",isEditing);
+  document.getElementById("editBadge").textContent=isEditing?`Editing: ${draftSpec.name}`:"Editing";
+  document.getElementById("cancelEditBtn").style.display=isEditing?"inline-block":"none";
+  const btn=document.getElementById("saveCustomBtn");
+  const full=(!isEditing && cnt>=max);
+  btn.disabled=full;
+  btn.textContent=isEditing?"Save Changes":"Add Custom Fidget to Homepage";
+  document.getElementById("fullWarn").classList.toggle("show",full);
+}
+
+async function saveCustomFidget(){
+  if(!draftSpec) draftSpec=describeToSpec(document.getElementById("promptInput").value||"Custom");
+  syncFromControls(false);
+  const launchNow=document.getElementById("launchChk").checked?1:0;
+  const payload={...draftSpec,slot:editingSlot,launch:launchNow};
+  try{
+    const r=await fetch("/api/custom",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const res=await r.json().catch(()=>({ok:false}));
+    if(!r.ok || !res.ok){
+      toast(res.error||"Could not save custom fidget");
+      return;
+    }
+    const wasEdit=editingSlot>=0;
+    editingSlot=-1;
+    await loadState();
+    toast(wasEdit?"Custom fidget updated ✓":"Created & added to homepage ✓");
+  }catch(err){
+    toast("Save failed: check Bog connection");
+  }
+}
+function editCustom(slot){
+  const f=state.fidgets.find(x=>x.custom && x.slot===slot);
+  if(!f||!f.spec) return;
+  editingSlot=slot;
+  draftSpec={...f.spec};
+  document.getElementById("promptInput").value=f.spec.prompt||f.spec.name||"";
+  applyDraftToControls();
+  resetPreviewSim();
+  updateCreatorSlotState();
+  document.getElementById("tuneDrawer").open=true;
+  document.getElementById("creatorCard").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function cancelEdit(){
+  editingSlot=-1;
+  document.getElementById("tuneDrawer").open=false;
+  updateCreatorSlotState();
+}
+async function deleteCustom(slot,name){
+  if(!confirm(`Delete custom fidget "${name}"?`)) return;
+  const r=await fetch("/api/custom/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slot})});
+  if(!r.ok){toast("Delete failed");return;}
+  if(editingSlot===slot) editingSlot=-1;
+  await loadState();
+  toast(`Deleted "${name}"`);
+}
+
+/* Interactive Round Canvas Preview (all 8 engines) */
+const pvCanvas=document.getElementById("previewCanvas");
+const pvCtx=pvCanvas.getContext("2d");
+const PV_R=110, PV_CX=110, PV_CY=110;
+let pvTime=0, pvParts=[], pvRipples=[], pvPops=[], pvTrails=[], pvStrings=[];
+let pvSpring={x:PV_CX,y:PV_CY,vx:0,vy:0,grab:false,sats:[]};
+let pvDial={angle:-Math.PI/2,vel:0,grab:false,prevA:0,det:0};
+let pvPtr={down:false,just:false,x:PV_CX,y:PV_CY,lx:PV_CX,ly:PV_CY,dx:0,dy:0}, pvDragCd=0;
+
+function pvPointerPos(e){
+  const rc=pvCanvas.getBoundingClientRect();
+  return {x:(e.clientX-rc.left)*(pvCanvas.width/rc.width),y:(e.clientY-rc.top)*(pvCanvas.height/rc.height)};
+}
+pvCanvas.addEventListener("pointerdown",e=>{
+  pvCanvas.setPointerCapture(e.pointerId);
+  const p=pvPointerPos(e);
+  pvPtr.down=true;pvPtr.just=true;pvPtr.x=pvPtr.lx=p.x;pvPtr.y=pvPtr.ly=p.y;pvPtr.dx=pvPtr.dy=0;
+  if(draftSpec.engine===3) pvSpring.grab=true;
+  if(draftSpec.engine===5){pvDial.grab=true;pvDial.prevA=Math.atan2(p.y-PV_CY,p.x-PV_CX);}
+  if(draftSpec.engine===1) spawnPvRipple(p.x,p.y);
+});
+pvCanvas.addEventListener("pointermove",e=>{
+  if(!pvPtr.down) return;
+  const p=pvPointerPos(e);
+  pvPtr.dx=p.x-pvPtr.x;pvPtr.dy=p.y-pvPtr.y;pvPtr.x=p.x;pvPtr.y=p.y;
+  if(draftSpec.engine===4 && Math.hypot(p.x-pvPtr.lx,p.y-pvPtr.ly)>3){
+    pvTrails.push({x0:pvPtr.lx,y0:pvPtr.ly,x1:p.x,y1:p.y,life:3.2,max:3.2,c:pvTrails.length&1});
+    if(pvTrails.length>90) pvTrails.shift();
+    pvPtr.lx=p.x;pvPtr.ly=p.y;
+  }
+});
+const pvUp=()=>{pvPtr.down=false;pvSpring.grab=false;pvDial.grab=false;};
+pvCanvas.addEventListener("pointerup",pvUp);
+pvCanvas.addEventListener("pointercancel",pvUp);
+
+function spawnPvRipple(x,y){
+  pvRipples.push({x,y,r:4,maxR:44+draftSpec.size*0.58,life:1.5,max:1.5,c:pvRipples.length&1});
+  if(pvRipples.length>16) pvRipples.shift();
+}
+function resetPreviewSim(){
+  const n=clamp(draftSpec.count,4,48);
+  pvParts=[];pvRipples=[];pvPops=[];pvTrails=[];pvStrings=[];
+  if(draftSpec.engine===0){
+    for(let i=0;i<n;i++){
+      const f=(i+1)/n, r=16+f*76, a=Math.random()*Math.PI*2;
+      pvParts.push({r,a,spd:(0.45+(1-f)*1.1)*(i&1?1:-1),x:PV_CX+Math.cos(a)*r,y:PV_CY+Math.sin(a)*r,vx:0,vy:0,px:0,py:0,sz:0.65+Math.random()*0.65,c:i&1,ph:Math.random()*6.28});
+    }
+  }else if(draftSpec.engine===1){
+    for(let i=0;i<Math.min(n,24);i++){
+      const a=Math.random()*6.28, r=Math.sqrt(Math.random())*88;
+      pvParts.push({x:PV_CX+Math.cos(a)*r,y:PV_CY+Math.sin(a)*r,vx:(Math.random()-0.5)*14,vy:(Math.random()-0.5)*14,sz:0.5+Math.random()*0.7,c:i&1,ph:Math.random()*6.28});
+    }
+    spawnPvRipple(PV_CX,PV_CY);
+  }else if(draftSpec.engine===2){
+    const tgt=clamp(n,6,36);
+    const br=clamp(7+draftSpec.size*0.12-tgt*0.1,6,16);
+    pvPops.push({x:PV_CX,y:PV_CY,r:br,pop:0,c:0});
+    let rr=br*2.55, ring=1;
+    while(pvPops.length<tgt && rr<92){
+      let cap=Math.max(5,Math.floor(Math.PI*2*rr/(br*2.35)));
+      if(pvPops.length+cap>tgt) cap=tgt-pvPops.length;
+      for(let k=0;k<cap;k++){
+        const a=(Math.PI*2*k/cap)+ring*0.35;
+        pvPops.push({x:PV_CX+Math.cos(a)*rr,y:PV_CY+Math.sin(a)*rr,r:br,pop:0,c:(ring+k)&1});
+      }
+      rr+=br*2.45;ring++;
+    }
+  }else if(draftSpec.engine===3){
+    const sc=Math.max(4,Math.min(8,draftSpec.symmetry));
+    pvSpring={x:PV_CX,y:PV_CY,vx:0,vy:0,grab:false,sats:[]};
+    for(let i=0;i<sc;i++){const a=Math.PI*2*i/sc;pvSpring.sats.push({x:PV_CX+Math.cos(a)*54,y:PV_CY+Math.sin(a)*54,vx:0,vy:0});}
+  }else if(draftSpec.engine===4){
+    for(let i=0;i<18;i++){
+      const t0=i*0.26,t1=(i+1)*0.26;
+      pvTrails.push({x0:PV_CX+Math.cos(t0)*(16+i*2.5),y0:PV_CY+Math.sin(t0)*(16+i*2.5),x1:PV_CX+Math.cos(t1)*(16+(i+1)*2.5),y1:PV_CY+Math.sin(t1)*(16+(i+1)*2.5),life:3.8,max:3.8,c:i&1});
+    }
+  }else if(draftSpec.engine===5){
+    pvDial={angle:-Math.PI/2,vel:0,grab:false,prevA:0,det:0};
+  }else if(draftSpec.engine===6){
+    for(let i=0;i<n;i++){
+      const a=Math.random()*6.28, r=Math.sqrt(Math.random())*84;
+      pvParts.push({x:PV_CX+Math.cos(a)*r,y:PV_CY+Math.sin(a)*r,px:PV_CX+Math.cos(a)*r,py:PV_CY+Math.sin(a)*r,vx:(Math.random()-0.5)*36,vy:(Math.random()-0.5)*36,sz:0.6+Math.random()*0.7,c:i&1,ph:Math.random()*6.28});
+    }
+  }else if(draftSpec.engine===7){
+    const sc=clamp(5+Math.floor(n/6),5,12);
+    for(let i=0;i<sc;i++){
+      const y=PV_CY-68+136*(i/(sc-1));
+      const hw=Math.sqrt(Math.max(0,95*95-(y-PV_CY)*(y-PV_CY)));
+      pvStrings.push({y,x0:PV_CX-hw,x1:PV_CX+hw,disp:0,vel:0,c:i&1});
+    }
+  }
+}
+function drawPvShape(x,y,r,rot,col,alpha){
+  if(alpha<=0.02||r<0.6) return;
+  pvCtx.save();
+  pvCtx.translate(x,y);
+  pvCtx.rotate(rot);
+  pvCtx.globalAlpha=alpha;
+  pvCtx.fillStyle=col;
+  pvCtx.strokeStyle=col;
+  if(draftSpec.glow>25){pvCtx.shadowColor=col;pvCtx.shadowBlur=4+(draftSpec.glow/100)*10;}
+  const sh=draftSpec.shape;
+  if(sh===1){
+    pvCtx.beginPath();pvCtx.moveTo(0,-r*1.15);pvCtx.lineTo(r*1.15,0);pvCtx.lineTo(0,r*1.15);pvCtx.lineTo(-r*1.15,0);pvCtx.closePath();pvCtx.fill();
+  }else if(sh===2){
+    const s=r*1.65;pvCtx.fillRect(-s/2,-s/2,s,s);
+  }else if(sh===3){
+    pvCtx.beginPath();
+    for(let i=0;i<10;i++){
+      const rr=i%2?r*0.5:r*1.25, a=i*Math.PI/5-Math.PI/2;
+      if(i===0) pvCtx.moveTo(Math.cos(a)*rr,Math.sin(a)*rr); else pvCtx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr);
+    }
+    pvCtx.closePath();pvCtx.fill();
+  }else if(sh===4){
+    pvCtx.lineWidth=Math.max(1.5,r*0.32);pvCtx.beginPath();pvCtx.arc(0,0,r,0,Math.PI*2);pvCtx.stroke();
+  }else{
+    pvCtx.beginPath();pvCtx.arc(0,0,r,0,Math.PI*2);pvCtx.fill();
+  }
+  pvCtx.restore();
+}
+function drawPvSym(x,y,r,rot,col,alpha){
+  const sym=Math.max(1,draftSpec.symmetry|0);
+  if(sym===1){drawPvShape(x,y,r,rot,col,alpha);return;}
+  const dx=x-PV_CX,dy=y-PV_CY,st=Math.PI*2/sym;
+  for(let k=0;k<sym;k++){
+    const a=st*k,ca=Math.cos(a),sa=Math.sin(a);
+    drawPvShape(PV_CX+dx*ca-dy*sa,PV_CY+dx*sa+dy*ca,r,rot+a,col,alpha);
+  }
+}
+function pvForce(p,dt,spd){
+  if(!pvPtr.down) return;
+  const dx=p.x-pvPtr.x, dy=p.y-pvPtr.y, d=Math.hypot(dx,dy)+1, nx=dx/d, ny=dy/d;
+  const tm=draftSpec.touch_mode;
+  if(tm===0 && d<110){p.vx-=nx*190*spd*dt;p.vy-=ny*190*spd*dt;}
+  else if(tm===1 && d<75){p.vx+=nx*290*spd*dt;p.vy+=ny*290*spd*dt;}
+  else if(tm===2 && (d<48||pvPtr.just)){const a=Math.random()*6.28;p.x=pvPtr.x+Math.cos(a)*8;p.y=pvPtr.y+Math.sin(a)*8;p.vx=Math.cos(a)*95*spd;p.vy=Math.sin(a)*95*spd;}
+  else if(tm===3 && d<90){p.vx+=(-ny*240-nx*50)*spd*dt;p.vy+=(nx*240-ny*50)*spd*dt;}
+}
+function startPreviewLoop(){
+  let last=performance.now();
+  const frame=now=>{
+    const dt=Math.min(0.05,(now-last)/1000);last=now;pvTime+=dt;
+    const spd=0.45+(draftSpec.speed/100)*1.35;
+    const sz=2.4+(draftSpec.size/100)*5.6;
+    const c1=draftSpec.color1, c2=draftSpec.color2, bg=draftSpec.bg_hex;
+
+    pvCtx.save();
+    pvCtx.beginPath();pvCtx.arc(PV_CX,PV_CY,PV_R,0,Math.PI*2);pvCtx.clip();
+    pvCtx.fillStyle=bg;pvCtx.fillRect(0,0,220,220);
+    pvCtx.strokeStyle=c1;pvCtx.globalAlpha=0.2+draftSpec.glow/320;pvCtx.lineWidth=2;
+    pvCtx.beginPath();pvCtx.arc(PV_CX,PV_CY,103,0,Math.PI*2);pvCtx.stroke();
+    pvCtx.globalAlpha=1;
+
+    const eng=draftSpec.engine;
+    if(eng===0){
+      pvCtx.strokeStyle=c1;pvCtx.globalAlpha=0.14;pvCtx.lineWidth=1;
+      pvCtx.beginPath();pvCtx.arc(PV_CX,PV_CY,44,0,6.28);pvCtx.stroke();
+      pvCtx.beginPath();pvCtx.arc(PV_CX,PV_CY,74,0,6.28);pvCtx.stroke();
+      pvCtx.globalAlpha=1;
+      pvCtx.fillStyle="#fff";pvCtx.beginPath();pvCtx.arc(PV_CX,PV_CY,4.5,0,6.28);pvCtx.fill();
+      for(const p of pvParts){
+        p.px=p.x;p.py=p.y;p.a+=p.spd*spd*dt;
+        const tx=PV_CX+Math.cos(p.a)*p.r, ty=PV_CY+Math.sin(p.a)*p.r;
+        p.vx+=(tx-p.x)*9*spd*dt;p.vy+=(ty-p.y)*9*spd*dt;
+        pvForce(p,dt,spd);
+        p.vx*=0.9;p.vy*=0.9;p.x+=p.vx*dt;p.y+=p.vy*dt;
+        drawPvSym(p.x,p.y,sz*p.sz,pvTime*1.3+p.ph,p.c?c2:c1,0.9);
+      }
+    }else if(eng===1){
+      pvDragCd-=dt;
+      if(pvPtr.down && pvDragCd<=0 && Math.hypot(pvPtr.dx,pvPtr.dy)>3){spawnPvRipple(pvPtr.x,pvPtr.y);pvDragCd=0.14;}
+      if(!pvPtr.down && pvRipples.length<2 && Math.random()<0.015) spawnPvRipple(PV_CX,PV_CY);
+      for(const p of pvParts){
+        p.x+=p.vx*dt;p.y+=p.vy*dt;
+        if(Math.hypot(p.x-PV_CX,p.y-PV_CY)>92){p.vx*=-0.8;p.vy*=-0.8;}
+        drawPvShape(p.x,p.y,sz*0.42*p.sz,pvTime+p.ph,p.c?c2:c1,0.55);
+      }
+      pvRipples=pvRipples.filter(r=>r.life>0);
+      for(const r of pvRipples){
+        r.life-=dt*spd;const t=1-r.life/r.max;r.r=4+(r.maxR-4)*(1-(1-t)*(1-t));
+        const a=Math.max(0,r.life/r.max);
+        pvCtx.strokeStyle=r.c?c2:c1;pvCtx.lineWidth=1.5+a*2.2;pvCtx.globalAlpha=a;
+        const sym=Math.max(1,draftSpec.symmetry|0);
+        const dx=r.x-PV_CX,dy=r.y-PV_CY;
+        for(let k=0;k<sym;k++){
+          const ang=Math.PI*2*k/sym,px=PV_CX+dx*Math.cos(ang)-dy*Math.sin(ang),py=PV_CY+dx*Math.sin(ang)+dy*Math.cos(ang);
+          pvCtx.beginPath();pvCtx.arc(px,py,r.r,0,6.28);pvCtx.stroke();
+        }
+      }
+    }else if(eng===2){
+      for(const pp of pvPops){
+        if(pp.pop>0) pp.pop=Math.max(0,pp.pop-dt*(0.16+spd*0.12));
+        if(pvPtr.down && pp.pop<0.25 && Math.hypot(pvPtr.x-pp.x,pvPtr.y-pp.y)<pp.r*1.2) pp.pop=1;
+        const col=pp.c?c2:c1;
+        if(pp.pop>0.3){
+          pvCtx.strokeStyle=col;pvCtx.globalAlpha=0.35;pvCtx.lineWidth=1.5;
+          pvCtx.beginPath();pvCtx.arc(pp.x,pp.y,pp.r*0.85,0,6.28);pvCtx.stroke();
+          drawPvShape(pp.x,pp.y,pp.r*0.38,0,col,0.3);
+        }else{
+          drawPvShape(pp.x,pp.y,pp.r*(1-pp.pop*0.4),pvTime*0.3,col,0.9);
+          pvCtx.fillStyle="#fff";pvCtx.globalAlpha=0.45;
+          pvCtx.beginPath();pvCtx.arc(pp.x-pp.r*0.28,pp.y-pp.r*0.28,pp.r*0.2,0,6.28);pvCtx.fill();
+        }
+      }
+    }else if(eng===3){
+      if(pvSpring.grab && pvPtr.down){pvSpring.x=pvPtr.x;pvSpring.y=pvPtr.y;pvSpring.vx=0;pvSpring.vy=0;}
+      else{pvSpring.vx+=(PV_CX-pvSpring.x)*55*spd*dt;pvSpring.vy+=(PV_CY-pvSpring.y)*55*spd*dt;pvSpring.vx*=0.89;pvSpring.vy*=0.89;pvSpring.x+=pvSpring.vx*dt;pvSpring.y+=pvSpring.vy*dt;}
+      const br=44+draftSpec.size*0.22;
+      pvCtx.lineWidth=2.2;
+      for(let i=0;i<pvSpring.sats.length;i++){
+        const st=pvSpring.sats[i], a=Math.PI*2*i/pvSpring.sats.length+pvTime*0.4*spd;
+        st.vx+=(pvSpring.x+Math.cos(a)*br-st.x)*36*spd*dt;st.vy+=(pvSpring.y+Math.sin(a)*br-st.y)*36*spd*dt;
+        st.vx*=0.86;st.vy*=0.86;st.x+=st.vx*dt;st.y+=st.vy*dt;
+        pvCtx.strokeStyle=i&1?c2:c1;pvCtx.globalAlpha=0.65;
+        pvCtx.beginPath();pvCtx.moveTo(pvSpring.x,pvSpring.y);pvCtx.lineTo(st.x,st.y);pvCtx.stroke();
+        drawPvShape(st.x,st.y,sz*0.9,pvTime+i,i&1?c2:c1,0.92);
+      }
+      drawPvShape(pvSpring.x,pvSpring.y,sz*1.9+4,pvTime*0.5,c1,0.96);
+    }else if(eng===4){
+      pvTrails=pvTrails.filter(t=>t.life>0);
+      const sym=Math.max(1,draftSpec.symmetry|0);
+      for(const t of pvTrails){
+        t.life-=dt*(0.55+(100-draftSpec.glow)/120);
+        const a=Math.max(0,t.life/t.max);
+        pvCtx.strokeStyle=t.c?c2:c1;pvCtx.globalAlpha=a;pvCtx.lineWidth=Math.max(1.5,sz*0.45*a);pvCtx.lineCap="round";
+        for(let k=0;k<sym;k++){
+          const ang=Math.PI*2*k/sym,ca=Math.cos(ang),sa=Math.sin(ang);
+          const dx0=t.x0-PV_CX,dy0=t.y0-PV_CY,dx1=t.x1-PV_CX,dy1=t.y1-PV_CY;
+          pvCtx.beginPath();
+          pvCtx.moveTo(PV_CX+dx0*ca-dy0*sa,PV_CY+dx0*sa+dy0*ca);
+          pvCtx.lineTo(PV_CX+dx1*ca-dy1*sa,PV_CY+dx1*sa+dy1*ca);
+          pvCtx.stroke();
+        }
+      }
+    }else if(eng===5){
+      const dets=clamp(draftSpec.count,6,36), st=Math.PI*2/dets;
+      if(pvDial.grab && pvPtr.down){
+        const ca=Math.atan2(pvPtr.y-PV_CY,pvPtr.x-PV_CX);let da=ca-pvDial.prevA;
+        while(da>Math.PI)da-=Math.PI*2;while(da<-Math.PI)da+=Math.PI*2;
+        pvDial.angle+=da;pvDial.vel=da/Math.max(dt,0.01);pvDial.prevA=ca;
+      }else{
+        const near=Math.round(pvDial.angle/st)*st;
+        if(Math.abs(pvDial.vel)<3) pvDial.vel+=(near-pvDial.angle)*24*dt;
+        pvDial.vel*=0.94;pvDial.angle+=pvDial.vel*dt;
+      }
+      const cur=Math.round(pvDial.angle/st);
+      pvCtx.strokeStyle=c1;pvCtx.globalAlpha=0.28;pvCtx.lineWidth=3;
+      pvCtx.beginPath();pvCtx.arc(PV_CX,PV_CY,80,0,6.28);pvCtx.stroke();
+      for(let i=0;i<dets;i++){
+        const a=st*i-Math.PI/2, hi=(((i-cur)%dets+dets)%dets)===0;
+        pvCtx.strokeStyle=hi?c2:c1;pvCtx.globalAlpha=hi?1:0.42;pvCtx.lineWidth=hi?3:1.5;
+        pvCtx.beginPath();pvCtx.moveTo(PV_CX+Math.cos(a)*70,PV_CY+Math.sin(a)*70);
+        pvCtx.lineTo(PV_CX+Math.cos(a)*80,PV_CY+Math.sin(a)*80);pvCtx.stroke();
+      }
+      const kx=PV_CX+Math.cos(pvDial.angle)*54, ky=PV_CY+Math.sin(pvDial.angle)*54;
+      pvCtx.strokeStyle=c1;pvCtx.globalAlpha=0.55;pvCtx.lineWidth=3;
+      pvCtx.beginPath();pvCtx.moveTo(PV_CX,PV_CY);pvCtx.lineTo(kx,ky);pvCtx.stroke();
+      drawPvShape(kx,ky,sz*1.3+4,pvDial.angle,c2,0.96);
+      drawPvShape(PV_CX,PV_CY,10,pvDial.angle*0.5,c1,0.9);
+    }else if(eng===6){
+      for(const p of pvParts){
+        pvForce(p,dt,spd);
+        if(!pvPtr.down){p.vx+=(PV_CX-p.x)*0.55*dt;p.vy+=(PV_CY-p.y)*0.55*dt;}
+        p.vx+=Math.cos(pvTime*1.4+p.ph*2)*24*spd*dt;p.vy+=Math.sin(pvTime*1.2+p.ph*3)*24*spd*dt;
+        p.vx*=0.95;p.vy*=0.95;p.x+=p.vx*dt;p.y+=p.vy*dt;
+        const dx=p.x-PV_CX,dy=p.y-PV_CY,d=Math.hypot(dx,dy);
+        if(d>94){p.x=PV_CX+dx/d*94;p.y=PV_CY+dy/d*94;p.vx*=-0.7;p.vy*=-0.7;}
+        const pulse=0.6+0.4*Math.sin(pvTime*2.4+p.ph);
+        drawPvSym(p.x,p.y,sz*p.sz*(0.75+0.35*pulse),pvTime+p.ph,p.c?c2:c1,0.65+0.35*pulse);
+      }
+    }else if(eng===7){
+      const py=pvPtr.y-pvPtr.dy;
+      for(const st of pvStrings){
+        st.vel+=(-st.disp*180*spd)*dt;st.vel*=0.91;st.disp+=st.vel*dt;
+        if(pvPtr.down && ((py<=st.y&&pvPtr.y>=st.y)||(py>=st.y&&pvPtr.y<=st.y)) && pvPtr.x>=st.x0 && pvPtr.x<=st.x1){
+          st.vel=(pvPtr.dy>=0?1:-1)*180;
+        }
+        pvCtx.strokeStyle=st.c?c2:c1;pvCtx.lineWidth=2.4+Math.min(2,Math.abs(st.disp)/10);pvCtx.globalAlpha=0.88;
+        pvCtx.beginPath();pvCtx.moveTo(st.x0,st.y);
+        pvCtx.quadraticCurveTo(PV_CX,st.y+st.disp*1.8,st.x1,st.y);pvCtx.stroke();
+      }
+    }
+    pvCtx.restore();
+    pvPtr.just=false;pvPtr.dx=0;pvPtr.dy=0;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+/* Pairing PIN Auth & Session Token */
+function getAuthToken(){try{return sessionStorage.getItem("bog_auth_token")||"";}catch(e){return "";}}
+function setAuthToken(tok){try{if(tok) sessionStorage.setItem("bog_auth_token",tok); else sessionStorage.removeItem("bog_auth_token");}catch(e){}}
+function authHeaders(extra){
+  const h=Object.assign({},extra||{});
+  const t=getAuthToken();
+  if(t) h["X-Bog-Token"]=t;
+  return h;
+}
+let pinResolve=null;
+function closePinModal(){
+  const m=document.getElementById("pinModal");
+  if(m) m.classList.remove("show");
+  const inp=document.getElementById("pinInp");
+  if(inp) inp.value="";
+  const er=document.getElementById("pinErr");
+  if(er) er.textContent="";
+}
+function cancelPinModal(){
+  closePinModal();
+  if(pinResolve){const r=pinResolve;pinResolve=null;r(false);}
+}
+async function ensurePinAuth(actionLabel){
+  try{
+    const rr=await fetch("/api/auth/request",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action:actionLabel||"BOG STUDIO"})
+    });
+    const rd=await rr.json().catch(()=>({ok:false}));
+    if(!rr.ok||!rd.ok){
+      toast(rd.error||"Could not request PIN on Bog");
+      return false;
+    }
+  }catch(e){
+    toast("Could not reach Bog");
+    return false;
+  }
+  const m=document.getElementById("pinModal");
+  const sub=document.getElementById("pinModalSub");
+  const er=document.getElementById("pinErr");
+  const inp=document.getElementById("pinInp");
+  if(sub) sub.textContent=`Enter the 6-digit PIN shown on Bog's screen for: ${actionLabel||"Protected Action"}`;
+  if(er) er.textContent="";
+  if(inp){inp.value="";}
+  if(m) m.classList.add("show");
+  if(inp) setTimeout(()=>inp.focus(),50);
+  return new Promise(res=>{pinResolve=res;});
+}
+async function submitPinModal(){
+  const inp=document.getElementById("pinInp");
+  const er=document.getElementById("pinErr");
+  const btn=document.getElementById("pinVerifyBtn");
+  const pin=(inp?.value||"").replace(/\D/g,"");
+  if(pin.length!==6){if(er) er.textContent="Enter all 6 digits shown on Bog.";return;}
+  if(btn) btn.disabled=true;
+  try{
+    const r=await fetch("/api/auth/verify",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({pin})
+    });
+    const d=await r.json().catch(()=>({ok:false}));
+    if(r.ok && d.ok && d.token){
+      setAuthToken(d.token);
+      closePinModal();
+      toast("Session unlocked ✓");
+      if(pinResolve){const res=pinResolve;pinResolve=null;res(true);}
+      loadState();
+      return;
+    }
+    if(er) er.textContent=(d.error||"Invalid PIN")+(d.attempts_left>0?` (${d.attempts_left} left)`:"");
+    if(inp){inp.value="";inp.focus();}
+    if(d.attempts_left===0){
+      setTimeout(()=>cancelPinModal(),900);
+    }
+  }catch(e){
+    if(er) er.textContent="Network error verifying PIN.";
+  }finally{
+    if(btn) btn.disabled=false;
+  }
+}
+async function authFetch(url,opts,actionLabel){
+  const o=Object.assign({},opts||{});
+  o.headers=authHeaders(o.headers);
+  let r=await fetch(url,o);
+  if(r.status===401){
+    setAuthToken("");
+    const ok=await ensurePinAuth(actionLabel);
+    if(!ok) return r;
+    o.headers=authHeaders(opts?.headers);
+    r=await fetch(url,o);
+  }
+  return r;
+}
+async function requestUnlock(){
+  await ensurePinAuth("UNLOCK STUDIO");
+}
+async function lockSession(){
+  try{await fetch("/api/auth/logout",{method:"POST",headers:authHeaders()});}catch(e){}
+  setAuthToken("");
+  toast("Session locked");
+  await loadState();
+}
+
+/* Device State & Homepage Fidget List */
+async function loadState(){
+  try{
+    const r=await fetch("/api/state",{headers:authHeaders()});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    state=await r.json();
+    if(state.security && !state.security.authenticated && getAuthToken()) setAuthToken("");
+    applyAccent(state.settings.accent_idx);
+    renderHeader();renderCats();renderList();renderSettings();updateCreatorSlotState();
+  }catch(err){
+    document.getElementById("devSub").textContent="Connection error — tap to retry";
+    document.getElementById("devSub").onclick=loadState;
+    toast("Failed to load Bog state");
+  }
+}
+function renderHeader(){
+  const b=state.battery>=0?`${state.battery}%${state.charging?" ⚡":""}`:"USB";
+  let sub="";
+  if(state.wifi_connected){
+    sub=`${state.hostname||"bog.local"} • ${state.ip} • Battery ${b}`;
+  }else if(state.ap_mode){
+    sub=`Setup Mode (${state.ap_ssid||"Bog-Setup"}) • Battery ${b}`;
+  }else{
+    sub=`${state.ip} • Battery ${b}`;
+  }
+  document.getElementById("devSub").textContent=sub;
+  document.getElementById("devSub").onclick=null;
+  renderWifiUI();
+}
+
+/* Wi-Fi Setup & Network Discovery UI */
+let wifiSkipBanner=false, wifiShowDevicePicker=false, wifiPollTimer=null, wifiNetworks=[];
+
+function signalBarsHtml(rssi){
+  const lvl=rssi>=-55?4:rssi>=-67?3:rssi>=-78?2:1;
+  return `<span class="bars" title="${rssi} dBm">`+
+    [1,2,3,4].map(i=>`<span class="bar-s ${i<=lvl?"on":""}" style="height:${i*3}px"></span>`).join("")+
+    `</span>`;
+}
+function wifiHostContainer(){
+  if(state && state.ap_mode && !state.wifi_connected && !wifiSkipBanner){
+    return document.getElementById("wifiBanner");
+  }
+  if(wifiShowDevicePicker){
+    return document.getElementById("deviceWifiSlot");
+  }
+  return null;
+}
+function buildWifiFormInner(isBanner){
+  const rows=wifiNetworks.length
+    ? wifiNetworks.map(n=>`<button type="button" class="net-item" data-ssid="${escHtml(n.ssid)}" onclick="pickWifiSsid(this.dataset.ssid)"><span>${escHtml(n.ssid)}</span><span class="net-meta">${n.secured?"🔒":""}${signalBarsHtml(n.rssi)}</span></button>`).join("")
+    : `<div class="wifi-sub" style="margin:2px 0 6px">Tap <b>Scan</b> to discover nearby 2.4 GHz Wi-Fi networks, or type one below.</div>`;
+  return `
+    <div class="wifi-hd">
+      <h3>Connect Bog to Wi-Fi</h3>
+      <button type="button" class="sm-btn" id="wifiScanBtn" onclick="scanWifi()">Scan</button>
+    </div>
+    <p class="wifi-sub">${isBanner?"Pick your home Wi-Fi so Bog is reachable anytime at <b>http://bog.local/</b> without needing a USB cable.":"Switch Bog to another Wi-Fi network. It will stay reachable at <b>http://bog.local/</b>."}</p>
+    <div class="net-list" id="wifiNetList">${rows}</div>
+    <div class="wifi-form">
+      <input class="wifi-inp" id="wifiSsidInp" type="text" placeholder="Wi-Fi network name (SSID)" value="${escHtml(state?.wifi_ssid||"")}">
+      <div class="pw-wrap">
+        <input class="wifi-inp" id="wifiPassInp" type="password" placeholder="Password (leave blank if open)">
+        <button type="button" class="sm-btn" onclick="toggleWifiPw(this)">Show</button>
+      </div>
+      <div class="wifi-actions">
+        ${isBanner?`<button type="button" class="ghost-btn" onclick="skipWifiSetup()">Skip for now</button>`:`<button type="button" class="ghost-btn" onclick="closeDeviceWifiPicker()">Close</button>`}
+        <button type="button" class="primary-btn" id="wifiConnBtn" onclick="connectWifi()">Connect</button>
+      </div>
+    </div>
+    <div class="wifi-status" id="wifiStatusBox"></div>`;
+}
+function renderWifiUI(){
+  const nwSt=document.getElementById("nwStatus");
+  if(nwSt){
+    if(state.wifi_connected){
+      nwSt.textContent=`Connected (${state.wifi_ssid||"Wi-Fi"})`;
+      nwSt.style.color="#4ade80";
+    }else if(state.ap_mode){
+      nwSt.textContent=`Setup Hotspot (${state.ap_ssid||"Bog-Setup"})`;
+      nwSt.style.color="#ffd166";
+    }else{
+      nwSt.textContent="Offline";
+      nwSt.style.color="var(--muted)";
+    }
+    document.getElementById("nwIp").textContent=state.ip||"—";
+    document.getElementById("apToggleBtn").textContent=state.ap_mode?"Stop Setup Hotspot":"Start Setup Hotspot";
+  }
+
+  const banner=document.getElementById("wifiBanner");
+  const devSlot=document.getElementById("deviceWifiSlot");
+  const showBanner=!!(state.ap_mode && !state.wifi_connected && !wifiSkipBanner);
+
+  banner.classList.toggle("hidden",!showBanner);
+  if(showBanner){
+    devSlot.style.display="none";
+    devSlot.innerHTML="";
+    if(!document.getElementById("wifiSsidInp") || banner.dataset.mode!=="banner"){
+      banner.dataset.mode="banner";
+      banner.innerHTML=buildWifiFormInner(true);
+      if(!wifiNetworks.length) scanWifi();
+    }
+  }else if(wifiShowDevicePicker){
+    banner.innerHTML="";
+    banner.dataset.mode="";
+    devSlot.style.display="block";
+    if(!document.getElementById("wifiSsidInp") || devSlot.dataset.mode!=="dev"){
+      devSlot.dataset.mode="dev";
+      devSlot.innerHTML=`<div class="wifi-card" style="margin:0">${buildWifiFormInner(false)}</div>`;
+      if(!wifiNetworks.length) scanWifi();
+    }
+  }else{
+    banner.innerHTML="";banner.dataset.mode="";
+    devSlot.style.display="none";devSlot.innerHTML="";devSlot.dataset.mode="";
+  }
+}
+function openDeviceWifiPicker(){
+  wifiShowDevicePicker=true;
+  renderWifiUI();
+}
+function closeDeviceWifiPicker(){
+  wifiShowDevicePicker=false;
+  clearInterval(wifiPollTimer);
+  renderWifiUI();
+}
+function skipWifiSetup(){
+  wifiSkipBanner=true;
+  renderWifiUI();
+}
+function pickWifiSsid(ssid){
+  const inp=document.getElementById("wifiSsidInp");
+  if(inp) inp.value=ssid;
+  document.querySelectorAll("#wifiNetList .net-item").forEach(b=>b.classList.toggle("active",b.dataset.ssid===ssid));
+  const pw=document.getElementById("wifiPassInp");
+  if(pw) pw.focus();
+}
+function toggleWifiPw(btn){
+  const pw=document.getElementById("wifiPassInp");
+  if(!pw) return;
+  const show=pw.type==="password";
+  pw.type=show?"text":"password";
+  btn.textContent=show?"Hide":"Show";
+}
+function showWifiStatus(kind,html){
+  const box=document.getElementById("wifiStatusBox");
+  if(!box) return;
+  box.className="wifi-status show "+kind;
+  box.innerHTML=html;
+}
+async function scanWifi(){
+  const btn=document.getElementById("wifiScanBtn");
+  const list=document.getElementById("wifiNetList");
+  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
+  if(list) list.innerHTML=`<div class="wifi-sub" style="margin:4px 0">Scanning nearby Wi-Fi networks…</div>`;
+  try{
+    const r=await fetch("/api/wifi/scan");
+    const d=await r.json();
+    wifiNetworks=Array.isArray(d.networks)?d.networks:[];
+    if(list){
+      list.innerHTML=wifiNetworks.length
+        ? wifiNetworks.map(n=>`<button type="button" class="net-item" data-ssid="${escHtml(n.ssid)}" onclick="pickWifiSsid(this.dataset.ssid)"><span>${escHtml(n.ssid)}</span><span class="net-meta">${n.secured?"🔒":""}${signalBarsHtml(n.rssi)}</span></button>`).join("")
+        : `<div class="wifi-sub">No 2.4 GHz networks found. Try scanning again or enter SSID manually.</div>`;
+    }
+  }catch(e){
+    if(list) list.innerHTML=`<div class="wifi-sub">Scan failed — enter your network name manually below.</div>`;
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent="Scan";}
+  }
+}
+async function connectWifi(){
+  const ssid=(document.getElementById("wifiSsidInp")?.value||"").trim();
+  const pass=document.getElementById("wifiPassInp")?.value||"";
+  if(!ssid){showWifiStatus("err","Please pick or enter a Wi-Fi network name.");return;}
+  const btn=document.getElementById("wifiConnBtn");
+  if(btn){btn.disabled=true;btn.textContent="Connecting…";}
+  showWifiStatus("info",`Connecting Bog to <b>${escHtml(ssid)}</b>…`);
+  try{
+    const r=await authFetch("/api/wifi/connect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ssid,pass})},"CHANGE WIFI");
+    const d=await r.json().catch(()=>({ok:false}));
+    if(!r.ok||!d.ok){
+      showWifiStatus("err",escHtml(d.error||"Failed to start Wi-Fi connection."));
+      if(btn){btn.disabled=false;btn.textContent="Connect";}
+      return;
+    }
+    clearInterval(wifiPollTimer);
+    let tries=0;
+    wifiPollTimer=setInterval(async()=>{
+      tries++;
+      try{
+        const sr=await fetch("/api/wifi/status");
+        const st=await sr.json();
+        if(st.connected){
+          clearInterval(wifiPollTimer);
+          if(btn){btn.disabled=false;btn.textContent="Connect";}
+          showWifiStatus("ok",
+            `<b>Connected to ${escHtml(st.ssid)}!</b><br>`+
+            `Switch back to <b>${escHtml(st.ssid)}</b> and open Bog Studio:<br>`+
+            `<a class="wifi-link" href="http://${escHtml(st.hostname||"bog.local")}/">Open http://${escHtml(st.hostname||"bog.local")}/</a><br>`+
+            `<span style="opacity:.8">Fallback IP: <a class="link-txt" href="http://${escHtml(st.ip)}/">http://${escHtml(st.ip)}/</a> • Hotspot turns off shortly.</span>`);
+        }else if(st.status==="failed"){
+          clearInterval(wifiPollTimer);
+          if(btn){btn.disabled=false;btn.textContent="Connect";}
+          showWifiStatus("err",escHtml(st.error||"Could not connect. Double-check your password and try again."));
+        }else if(tries>=20){
+          clearInterval(wifiPollTimer);
+          if(btn){btn.disabled=false;btn.textContent="Connect";}
+          showWifiStatus("err","Timed out waiting for Wi-Fi. Check password and signal, then retry.");
+        }
+      }catch(err){
+        if(tries>=20){
+          clearInterval(wifiPollTimer);
+          if(btn){btn.disabled=false;btn.textContent="Connect";}
+          showWifiStatus("ok",`If you already switched networks, open <a class="link-txt" href="http://bog.local/">http://bog.local/</a>.`);
+        }
+      }
+    },1000);
+  }catch(e){
+    if(btn){btn.disabled=false;btn.textContent="Connect";}
+    showWifiStatus("err","Connection error reaching Bog.");
+  }
+}
+async function toggleSetupAp(){
+  const enable=!state.ap_mode;
+  const r=await authFetch("/api/wifi/setup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enable})},"SETUP HOTSPOT");
+  if(!r.ok){toast("PIN required to change hotspot");return;}
+  toast(enable?`Hotspot "${state.ap_ssid||"Bog-Setup"}" active — check Bog's screen for password`:"Setup hotspot stopped");
+  await loadState();
+}
+async function forgetWifi(){
+  if(!confirm("Forget saved Wi-Fi and start WPA2 Bog-Setup hotspot?")) return;
+  const r=await authFetch("/api/wifi/forget",{method:"POST"},"FORGET WIFI");
+  if(!r.ok){toast("PIN required to forget Wi-Fi");return;}
+  wifiSkipBanner=false;
+  toast("Wi-Fi cleared — join Bog-Setup using password on Bog's screen");
+  await loadState();
+}
+function renderCats(){
+  const bar=document.getElementById("catBar");
+  bar.innerHTML=CATS.map(c=>`<button class="chip ${curCat===c?"active":""}" onclick="curCat='${c}';renderCats();renderList()">${c}</button>`).join("");
+}
+function renderList(){
+  if(!state) return;
+  const list=document.getElementById("fidgetList");
+  const enCnt=state.fidgets.filter(f=>f.enabled).length;
+  document.getElementById("enabledStat").textContent=`${enCnt} / ${state.fidgets.length} enabled`;
+  list.innerHTML="";
+  let shown=0;
+  state.fidgets.forEach((f,idx)=>{
+    if(curCat!=="All" && f.cat!==curCat) return;
+    shown++;
+    const el=document.createElement("div");
+    el.className="item"+(f.custom?" custom-item":"")+(f.enabled?"":" disabled");
+    el.dataset.idx=idx;
+    const metaTxt=f.custom
+      ? `#${idx+1} • ${ENGINES[f.spec?.engine||0]}${f.prompt?" • "+escHtml(f.prompt):""}`
+      : `#${idx+1} • ${escHtml(f.cat)}`;
+    const customBtns=f.custom
+      ? `<button class="ic-btn" onclick="editCustom(${f.slot})" aria-label="Edit" title="Edit">✎</button><button class="ic-btn del" onclick="deleteCustom(${f.slot},'${escHtml(f.name).replace(/'/g,"&#39;")}')" aria-label="Delete" title="Delete">✕</button>`
+      : "";
+    el.innerHTML=`
+      <div class="handle" title="Drag to reorder">≡</div>
+      <div class="dot" style="background:${escHtml(f.color)}"></div>
+      <div class="info">
+        <div class="name-row">
+          <div class="name">${escHtml(f.name)}</div>
+          ${f.custom?`<span class="cbadge">CUSTOM</span>`:""}
+        </div>
+        <div class="meta">${metaTxt}</div>
+      </div>
+      <div class="order-btns">
+        <button class="ic-btn" onclick="moveItem(${idx},-1)" aria-label="Up">↑</button>
+        <button class="ic-btn" onclick="moveItem(${idx},1)" aria-label="Down">↓</button>
+        ${customBtns}
+        <button class="ic-btn play" onclick="launch(${f.id})" aria-label="Launch">▶</button>
+      </div>
+      <label class="switch">
+        <input type="checkbox" ${f.enabled?"checked":""} onchange="toggleItem(${idx},this.checked)">
+        <span class="track"></span>
+      </label>`;
+    attachDrag(el, el.querySelector(".handle"));
+    list.appendChild(el);
+  });
+  if(shown===0){
+    list.innerHTML=`<div class="empty">${curCat==="Custom"?"No custom fidgets yet — describe one above!":"No fidgets in this category."}</div>`;
+  }
+}
+function attachDrag(row, handle){
+  let startIdx=-1, curIdx=-1;
+  handle.addEventListener("pointerdown",e=>{
+    if(curCat!=="All"){toast("Switch to 'All' to drag-reorder");return;}
+    e.preventDefault();
+    startIdx=curIdx=parseInt(row.dataset.idx,10);
+    row.classList.add("dragging");
+    handle.setPointerCapture(e.pointerId);
+    const onMove=ev=>{
+      const y=ev.clientY;
+      const rows=[...document.querySelectorAll("#fidgetList .item")];
+      let target=curIdx;
+      for(let i=0;i<rows.length;i++){
+        const rc=rows[i].getBoundingClientRect();
+        if(y>=rc.top && y<=rc.bottom){target=parseInt(rows[i].dataset.idx,10);break;}
+      }
+      if(target!==curIdx){
+        const [moved]=state.fidgets.splice(curIdx,1);
+        state.fidgets.splice(target,0,moved);
+        curIdx=target;
+        renderList();
+        const nr=document.querySelector(`#fidgetList .item[data-idx="${curIdx}"]`);
+        if(nr) nr.classList.add("dragging");
+      }
+    };
+    const onUp=()=>{
+      handle.removeEventListener("pointermove",onMove);
+      handle.removeEventListener("pointerup",onUp);
+      handle.removeEventListener("pointercancel",onUp);
+      renderList();
+      if(curIdx!==startIdx) scheduleSaveFidgets();
+    };
+    handle.addEventListener("pointermove",onMove);
+    handle.addEventListener("pointerup",onUp);
+    handle.addEventListener("pointercancel",onUp);
+  });
+}
+function moveItem(idx,delta){
+  const nxt=idx+delta;
+  if(nxt<0 || nxt>=state.fidgets.length) return;
+  const tmp=state.fidgets[idx];
+  state.fidgets[idx]=state.fidgets[nxt];
+  state.fidgets[nxt]=tmp;
+  renderList();scheduleSaveFidgets();
+}
+function toggleItem(idx,val){
+  state.fidgets[idx].enabled=val;
+  renderList();scheduleSaveFidgets();
+}
+function setAll(val){
+  state.fidgets.forEach(f=>{if(curCat==="All"||f.cat===curCat) f.enabled=val;});
+  renderList();scheduleSaveFidgets();
+}
+async function resetOrder(){
+  await fetch("/api/fidgets/reset",{method:"POST"});
+  await loadState();
+  toast("Order reset ✓");
+}
+function scheduleSaveFidgets(){
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(saveFidgets,180);
+}
+async function saveFidgets(){
+  const order=state.fidgets.map(f=>f.id);
+  const enabled_ids=state.fidgets.filter(f=>f.enabled).map(f=>f.id);
+  await fetch("/api/fidgets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({order,enabled_ids})});
+  toast("Saved to Bog ✓");
+}
+function renderSettings(){
+  const s=state.settings;
+  document.getElementById("brightRng").value=s.brightness;
+  document.getElementById("brightVal").textContent=s.brightness+"%";
+  document.getElementById("volRng").value=s.volume;
+  document.getElementById("volVal").textContent=s.volume+"%";
+  document.getElementById("muteChk").checked=!!s.muted;
+  if(document.getElementById("hapChk")) document.getElementById("hapChk").checked=!!s.haptics_enabled;
+  if(document.getElementById("hapRng")) document.getElementById("hapRng").value=(s.haptics_intensity??80);
+  if(document.getElementById("hapVal")) document.getElementById("hapVal").textContent=(s.haptics_intensity??80)+"%";
+  document.getElementById("stTot").textContent=state.total_fidgets;
+  document.getElementById("stFlap").textContent=state.flappy_best;
+  document.getElementById("stId").textContent=state.device_id;
+  if(document.getElementById("fwSlot")) document.getElementById("fwSlot").textContent=state.fw_slot||"—";
+  if(document.getElementById("fwVer")) document.getElementById("fwVer").textContent=state.fw_ver||"—";
+  if(document.getElementById("fwBuilt")) document.getElementById("fwBuilt").textContent=state.fw_built||"—";
+  const sec=state.security||{};
+  const sn=document.getElementById("secNvs");
+  if(sn){sn.textContent=sec.nvs_encrypted?"AES-256-XTS (HMAC)":"Off";sn.style.color=sec.nvs_encrypted?"#4ade80":"#ffd166";}
+  const sa=document.getElementById("secAp");
+  if(sa){sa.textContent=sec.ap_wpa2?"WPA2-PSK":"Open";sa.style.color=sec.ap_wpa2?"#4ade80":"var(--danger)";}
+  const sh=document.getElementById("secHw");
+  if(sh){
+    const parts=[];
+    parts.push(sec.flash_encrypted?"FlashEnc ON":"FlashEnc Dev");
+    parts.push(sec.secure_boot?"SecureBoot ON":"SecureBoot Dev");
+    sh.textContent=parts.join(" • ");
+  }
+  const sat=document.getElementById("secAuth");
+  const su=document.getElementById("secUnlockBtn");
+  const sl=document.getElementById("secLockBtn");
+  if(sat){sat.textContent=sec.authenticated?"Unlocked (30m)":"PIN Required";sat.style.color=sec.authenticated?"#4ade80":"#ffd166";}
+  if(su) su.style.display=sec.authenticated?"none":"inline-block";
+  if(sl) sl.style.display=sec.authenticated?"inline-block":"none";
+  document.getElementById("swatchRow").innerHTML=ACCENTS.map((c,i)=>
+    `<button class="swatch ${s.accent_idx===i?"active":""}" style="background:${c}" onclick="setAccent(${i})"></button>`
+  ).join("");
+  document.querySelectorAll("#sleepSeg button").forEach(b=>b.classList.toggle("active",parseInt(b.dataset.v,10)===s.sleep_mode));
+}
+function onPrefInput(){
+  state.settings.brightness=parseInt(document.getElementById("brightRng").value,10);
+  state.settings.volume=parseInt(document.getElementById("volRng").value,10);
+  const hr=document.getElementById("hapRng");
+  if(hr){
+    state.settings.haptics_intensity=parseInt(hr.value,10);
+    document.getElementById("hapVal").textContent=state.settings.haptics_intensity+"%";
+  }
+  document.getElementById("brightVal").textContent=state.settings.brightness+"%";
+  document.getElementById("volVal").textContent=state.settings.volume+"%";
+}
+function setAccent(i){
+  state.settings.accent_idx=i;applyAccent(i);renderSettings();savePrefs();
+}
+function setSleep(m){
+  state.settings.sleep_mode=m;renderSettings();savePrefs();
+}
+async function savePrefs(){
+  state.settings.muted=document.getElementById("muteChk").checked;
+  const hc=document.getElementById("hapChk");
+  const hr=document.getElementById("hapRng");
+  if(hc) state.settings.haptics_enabled=hc.checked;
+  if(hr) state.settings.haptics_intensity=parseInt(hr.value,10);
+  await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(state.settings)});
+  toast("Settings updated ✓");
+}
+async function launch(id){
+  await fetch("/api/launch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});
+  toast(id<0?"Showing Face":"Launched on Bog ▶");
+}
+
+/* OTA Firmware Update (Local upload + Remote URL) */
+let otaBusy=false, otaPollTimer=null;
+function initOtaDrop(){
+  const dz=document.getElementById("otaDrop");
+  if(!dz) return;
+  dz.addEventListener("dragover",e=>{e.preventDefault();dz.classList.add("drag");});
+  dz.addEventListener("dragleave",()=>dz.classList.remove("drag"));
+  dz.addEventListener("drop",e=>{
+    e.preventDefault();dz.classList.remove("drag");
+    const files=e.dataTransfer?.files;
+    if(files && files.length){
+      document.getElementById("otaFile").files=files;
+      onOtaFilePick();
+    }
+  });
+}
+function onOtaFilePick(){
+  const f=document.getElementById("otaFile")?.files?.[0];
+  if(!f) return;
+  document.getElementById("otaFileLbl").textContent=f.name;
+  document.getElementById("otaFileSub").textContent=`${(f.size/1024).toFixed(0)} KB ready to flash`;
+}
+function setOtaUi(pct,msg,kind){
+  const pw=document.getElementById("otaProgWrap");
+  const pb=document.getElementById("otaProgBar");
+  const sm=document.getElementById("otaStatusMsg");
+  if(pw) pw.classList.toggle("show",pct!==null);
+  if(pb && pct!==null) pb.style.width=clamp(pct,0,100)+"%";
+  if(sm){sm.className="ota-msg show"+(kind?" "+kind:"");sm.textContent=msg;}
+}
+function setOtaButtons(disabled){
+  otaBusy=disabled;
+  const b1=document.getElementById("otaUploadBtn");
+  const b2=document.getElementById("otaUrlBtn");
+  if(b1) b1.disabled=disabled;
+  if(b2) b2.disabled=disabled;
+}
+function waitForBogReboot(oldSlot){
+  setOtaUi(100,"Rebooting Bog onto new firmware…","ok");
+  let attempts=0;
+  clearInterval(otaPollTimer);
+  otaPollTimer=setInterval(async()=>{
+    attempts++;
+    try{
+      const r=await fetch("/api/state",{cache:"no-store"});
+      if(r.ok){
+        const st=await r.json();
+        clearInterval(otaPollTimer);
+        state=st;
+        renderHeader();renderCats();renderList();renderSettings();updateCreatorSlotState();
+        setOtaButtons(false);
+        const note=(oldSlot && st.fw_slot && st.fw_slot!==oldSlot)?` (now on ${st.fw_slot})`:"";
+        setOtaUi(100,`Firmware updated & online${note} ✓`,"ok");
+        toast("Firmware updated ✓");
+        return;
+      }
+    }catch(e){}
+    if(attempts>=30){
+      clearInterval(otaPollTimer);
+      setOtaButtons(false);
+      setOtaUi(100,"Bog is taking longer to reconnect — refresh http://bog.local/ in a moment.","err");
+    }
+  },1500);
+}
+async function uploadOtaFile(retrying){
+  if(otaBusy) return;
+  const f=document.getElementById("otaFile")?.files?.[0];
+  if(!f){setOtaUi(null,"Please choose a .bin firmware file first.","err");return;}
+  if(!getAuthToken() && !retrying){
+    const ok=await ensurePinAuth("OTA UPDATE");
+    if(!ok){setOtaUi(null,"PIN required to flash firmware.","err");return;}
+  }
+  const oldSlot=state?.fw_slot||"";
+  setOtaButtons(true);
+  setOtaUi(2,`Uploading ${f.name}…`,"");
+  const xhr=new XMLHttpRequest();
+  xhr.open("POST","/api/ota",true);
+  const tok=getAuthToken();
+  if(tok) xhr.setRequestHeader("X-Bog-Token",tok);
+  xhr.upload.onprogress=e=>{
+    if(e.lengthComputable){
+      const p=Math.round((e.loaded/e.total)*95);
+      setOtaUi(p,`Flashing wirelessly… ${p}%`,"");
+    }
+  };
+  xhr.onload=async()=>{
+    if(xhr.status===401 && !retrying){
+      setAuthToken("");
+      setOtaButtons(false);
+      const ok=await ensurePinAuth("OTA UPDATE");
+      if(ok) uploadOtaFile(true);
+      else setOtaUi(null,"PIN required to flash firmware.","err");
+      return;
+    }
+    let res={};
+    try{res=JSON.parse(xhr.responseText||"{}");}catch(e){}
+    if(xhr.status>=200 && xhr.status<300 && res.ok){
+      waitForBogReboot(oldSlot);
+    }else{
+      setOtaButtons(false);
+      setOtaUi(null,res.error||`Upload failed (HTTP ${xhr.status})`,"err");
+    }
+  };
+  xhr.onerror=()=>{
+    setOtaButtons(false);
+    setOtaUi(null,"Network error during firmware upload.","err");
+  };
+  xhr.send(f);
+}
+async function startUrlOta(){
+  if(otaBusy) return;
+  const url=(document.getElementById("otaUrlInp")?.value||"").trim();
+  if(!url){setOtaUi(null,"Enter an http:// or https:// .bin URL.","err");return;}
+  if(/bog\.local|bog\.fidget|\/api\/ota/i.test(url)){
+    setOtaUi(null,"That's Bog's upload endpoint — pick build/bog_fidget.bin above to upload from your computer, or paste a hosted .bin download link.","err");
+    return;
+  }
+  const oldSlot=state?.fw_slot||"";
+  setOtaButtons(true);
+  setOtaUi(2,"Starting remote firmware download…","");
+  try{
+    const r=await authFetch("/api/ota/url",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})},"OTA UPDATE");
+    const d=await r.json().catch(()=>({ok:false}));
+    if(!r.ok||!d.ok){
+      setOtaButtons(false);
+      setOtaUi(null,d.error||"Could not start remote update.","err");
+      return;
+    }
+    clearInterval(otaPollTimer);
+    otaPollTimer=setInterval(async()=>{
+      try{
+        const sr=await fetch("/api/ota/status",{cache:"no-store"});
+        const st=await sr.json();
+        if(st.error){
+          clearInterval(otaPollTimer);
+          setOtaButtons(false);
+          setOtaUi(null,st.error,"err");
+        }else if(st.progress>=100 || (!st.active && st.status==="REBOOTING!")){
+          clearInterval(otaPollTimer);
+          waitForBogReboot(oldSlot);
+        }else{
+          setOtaUi(st.progress,`${st.status||"Updating…"} ${st.progress}%`,"");
+        }
+      }catch(err){
+        clearInterval(otaPollTimer);
+        waitForBogReboot(oldSlot);
+      }
+    },600);
+  }catch(e){
+    setOtaButtons(false);
+    setOtaUi(null,"Could not reach Bog.","err");
+  }
+}
+
+const pinInpEl=document.getElementById("pinInp");
+if(pinInpEl) pinInpEl.addEventListener("keydown",e=>{if(e.key==="Enter") submitPinModal();});
+initCreatorUI();
+initOtaDrop();
+loadState();
+</script>
+</body>
+</html>

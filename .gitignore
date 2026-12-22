@@ -1,0 +1,19 @@
+# ESP-IDF build outputs and generated configuration
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+
+# Signing keys and local secrets
+*.pem
+*.key
+
+# macOS and editor files
+.DS_Store
+._*
+.vscode/
+.idea/
+*.swp
+*.swo
+__pycache__/
+*.pyc

@@ -1,0 +1,16 @@
+# Bog Commercial Production Release Overlay
+# Usage: SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" idf.py reconfigure build
+#
+# WARNING: Enabling Flash Encryption (Release) and Secure Boot V2 burns IRREVERSIBLE
+# eFuses on first boot. Use ONLY on production/factory units — NOT on dev boards!
+
+CONFIG_PARTITION_TABLE_OFFSET=0x10000
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.release.csv"
+
+CONFIG_SECURE_FLASH_ENC_ENABLED=y
+CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y
+
+CONFIG_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_V2_ENABLED=y
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
