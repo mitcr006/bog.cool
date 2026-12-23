@@ -1,6 +1,7 @@
 #include "web/ota_mgr.h"
 #include "core/nav.h"
 #include "core/power.h"
+#include "core/storage.h"
 #include "audio/audio_engine.h"
 #include "esp_ota_ops.h"
 #include "esp_app_format.h"
@@ -28,6 +29,7 @@ static esp_timer_handle_t s_reboot_timer = NULL;
 static void reboot_timer_cb(void *arg)
 {
     (void)arg;
+    storage_flush_stats();
     ESP_LOGI(TAG, "Rebooting into updated firmware...");
     esp_restart();
 }

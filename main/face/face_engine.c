@@ -71,6 +71,7 @@ static const expr_preset_t s_presets[FACE_EXPR_COUNT] = {
     [FACE_THINKING]    = { 0.92f, 0.78f, 1.00f, 0.95f, -76, -60, -0.18f,  0.18f,  0.05f, 0.00f, 0.62f,  0.50f, MOUTH_SMIRK,     0xA78BFA },
     [FACE_CONFUSED]    = { 1.05f, 0.76f, 1.00f, 0.92f, -80, -58, -0.22f,  0.28f, -0.35f, 0.10f, 0.70f, -0.45f, MOUTH_SMIRK,     0xFBBF24 },
     [FACE_PROUD]       = { 0.72f, 0.72f, 1.04f, 1.05f, -76, -76,  0.08f,  0.08f,  0.85f, 0.15f, 0.98f,  0.35f, MOUTH_SMIRK,     0xFFD166 },
+    [FACE_CONTENT]     = { 0.12f, 0.12f, 1.00f, 0.95f, -66, -66, -0.08f, -0.08f,  0.72f, 0.00f, 0.86f,  0.00f, MOUTH_SMILE,     0x00F5D4 },
 };
 
 typedef struct {
@@ -181,6 +182,7 @@ static uint32_t expr_accent_hex(face_expr_t e)
         case FACE_NEUTRAL:
         case FACE_HAPPY:
         case FACE_VERY_HAPPY:
+        case FACE_CONTENT:
             return storage_get_accent_hex();
         default:
             return s_presets[e].accent_hex;
@@ -224,17 +226,32 @@ face_expr_t face_get_expr(void)
     return s_face.expr;
 }
 
+face_expr_t face_get_resting_expr(void)
+{
+    return s_face.base_expr;
+}
+
+void face_set_resting_expr(face_expr_t expr)
+{
+    if (expr < 0 || expr >= FACE_EXPR_COUNT) expr = FACE_NEUTRAL;
+    if (s_face.base_expr == expr) return;
+    face_expr_t prev = s_face.base_expr;
+    s_face.base_expr = expr;
+    if (s_face.expr_timer <= 0.0f || s_face.expr == prev) {
+        s_face.expr = expr;
+        s_face.expr_timer = 0.0f;
+        apply_preset_targets(expr);
+    }
+}
+
 void face_set_sleepy_mode(bool sleepy)
 {
     if (s_face.sleepy_mode == sleepy) return;
     s_face.sleepy_mode = sleepy;
-    s_face.base_expr = sleepy ? FACE_SLEEPY : FACE_NEUTRAL;
     if (sleepy) {
-        face_set_expr(FACE_SLEEPY, 0.0f);
+        face_set_resting_expr(FACE_SLEEPY);
         audio_play_sfx(SFX_YAWN, 1.0f, 0.8f);
         haptics_play(HAPTIC_HEARTBEAT);
-    } else if (s_face.expr == FACE_SLEEPY) {
-        face_set_expr(FACE_NEUTRAL, 0.0f);
     }
 }
 
@@ -326,7 +343,9 @@ void face_tick(float dt, const bog_input_t *in, bool allow_touch_reactions)
                 haptics_play(HAPTIC_POP);
             }
         } else if (dm < 76.0f) {
-            face_set_expr(FACE_VERY_HAPPY, 1.5f);
+            bool star_unlocked = storage_has_unlock(BOG_UNLOCK_STAR_FACE);
+            face_expr_t joy = (star_unlocked && (rand() % 4 == 0)) ? FACE_STAR_EYES : FACE_VERY_HAPPY;
+            face_set_expr(joy, 1.6f);
             face_impulse(1.12f, 0.88f, true);
             audio_play_sfx(SFX_GIGGLE, 1.0f, 0.95f);
             haptics_play(HAPTIC_POP);
@@ -338,17 +357,23 @@ void face_tick(float dt, const bog_input_t *in, bool allow_touch_reactions)
         }
     }
 
-    /* Blink scheduler (2.4 - 5.2 s) */
+    /* Blink scheduler (slower and gentler when sleepy; skipped for dizzy/content) */
     if (!s_face.blink_active) {
         s_face.blink_countdown -= dt;
-        if (s_face.blink_countdown <= 0.0f && s_face.expr != FACE_DIZZY) {
+        if (s_face.blink_countdown <= 0.0f &&
+            s_face.expr != FACE_DIZZY &&
+            s_face.expr != FACE_CONTENT) {
             s_face.blink_active = true;
             s_face.blink_phase = 0.0f;
-            s_face.blink_double_pending = (frand01() < 0.18f);
-            s_face.blink_countdown = 2.4f + frand01() * 2.8f;
+            bool is_sleepy = (s_face.expr == FACE_SLEEPY);
+            s_face.blink_double_pending = (!is_sleepy && frand01() < 0.18f);
+            s_face.blink_countdown = is_sleepy
+                ? (4.0f + frand01() * 3.5f)
+                : (2.4f + frand01() * 2.8f);
         }
     } else {
-        s_face.blink_phase += dt / 0.12f; /* 120 ms blink */
+        float blink_dur = (s_face.expr == FACE_SLEEPY) ? 0.26f : 0.12f;
+        s_face.blink_phase += dt / blink_dur;
         if (s_face.blink_phase >= 1.0f) {
             if (s_face.blink_double_pending) {
                 s_face.blink_double_pending = false;
@@ -386,11 +411,12 @@ void face_tick(float dt, const bog_input_t *in, bool allow_touch_reactions)
     }
 
     /* Micro-behaviours every 6 - 15 s when idle neutral */
-    if (s_face.expr == FACE_NEUTRAL && !s_face.sleepy_mode) {
+    if (s_face.expr == FACE_NEUTRAL && s_face.base_expr == FACE_NEUTRAL && !s_face.sleepy_mode) {
         s_face.micro_timer -= dt;
         if (s_face.micro_timer <= 0.0f) {
             s_face.micro_timer = 6.0f + frand01() * 9.0f;
-            int pick = rand() % 4;
+            bool star_unlocked = storage_has_unlock(BOG_UNLOCK_STAR_FACE);
+            int pick = rand() % (star_unlocked ? 5 : 4);
             if (pick == 0) {
                 /* Curious eyebrow raise */
                 s_face.brow_y_l.target = -82.0f;
@@ -401,9 +427,13 @@ void face_tick(float dt, const bog_input_t *in, bool allow_touch_reactions)
             } else if (pick == 2) {
                 /* Cheeky grin */
                 face_set_expr(FACE_HAPPY, 1.3f);
-            } else {
+            } else if (pick == 3) {
                 /* Quick curious glance */
                 face_set_expr(FACE_THINKING, 1.1f);
+            } else {
+                /* Unlocked Star-Eyes party expression! */
+                face_set_expr(FACE_STAR_EYES, 1.9f);
+                face_impulse(1.06f, 0.95f, true);
             }
         }
     }
@@ -463,6 +493,40 @@ static void draw_eye(gfx_ctx_t *g, float cx, float cy, float open, float scale,
                      float px_off, float py_off, float pscale,
                      float brow_y, float brow_ang, bool is_right, gfx_color_t accent)
 {
+    /* Peaceful closed-eye happy arc for FACE_CONTENT (charging / cozy rest) */
+    if (s_face.expr == FACE_CONTENT && open < 0.28f) {
+        float hw = 42.0f * scale * s_face.squash_x.val;
+        float arch = 22.0f * scale * s_face.squash_y.val;
+        float x0 = cx - hw, y0 = cy + 6.0f;
+        float x1 = cx,      y1 = cy - arch;
+        float x2 = cx + hw, y2 = cy + 6.0f;
+        /* Pass 1: Soft accent halo behind closed arc */
+        float px = x0, py = y0;
+        for (int i = 1; i <= 12; i++) {
+            float t = (float)i / 12.0f, u = 1.0f - t;
+            float nx = u * u * x0 + 2.0f * u * t * x1 + t * t * x2;
+            float ny = u * u * y0 + 2.0f * u * t * y1 + t * t * y2;
+            gfx_capsule(g, px, py, nx, ny, 10.5f, accent, 55);
+            px = nx; py = ny;
+        }
+        /* Pass 2: Smooth solid crisp white closed eye arc */
+        px = x0; py = y0;
+        for (int i = 1; i <= 12; i++) {
+            float t = (float)i / 12.0f, u = 1.0f - t;
+            float nx = u * u * x0 + 2.0f * u * t * x1 + t * t * x2;
+            float ny = u * u * y0 + 2.0f * u * t * y1 + t * t * y2;
+            gfx_capsule(g, px, py, nx, ny, 6.5f, gfx_hex(0xF6FAFF), 255);
+            px = nx; py = ny;
+        }
+        /* Relaxed eyebrow capsule */
+        float by = cy + brow_y * scale;
+        float ang = is_right ? -brow_ang : brow_ang;
+        float half_w = 32.0f * scale;
+        float dx = cosf(ang) * half_w, dy = sinf(ang) * half_w;
+        gfx_capsule(g, cx - dx, by - dy, cx + dx, by + dy, 5.0f, accent, 210);
+        return;
+    }
+
     /* Apply blink multiplier */
     float blink_mul = 1.0f;
     if (s_face.blink_active && s_face.blink_phase >= 0.0f) {
@@ -626,9 +690,10 @@ void face_render(gfx_ctx_t *g)
              s_face.pupil_x.val, s_face.pupil_y.val, s_face.pupil_scale.val,
              s_face.brow_y_r.val, s_face.brow_ang_r.val, true, accent);
 
-    /* Rosy cheek blushes on happy / love / proud */
+    /* Rosy cheek blushes on happy / love / proud / content */
     if (s_face.expr == FACE_HAPPY || s_face.expr == FACE_VERY_HAPPY ||
-        s_face.expr == FACE_LOVE_HEARTS || s_face.expr == FACE_PROUD) {
+        s_face.expr == FACE_LOVE_HEARTS || s_face.expr == FACE_PROUD ||
+        s_face.expr == FACE_CONTENT) {
         gfx_fill_circle_a(g, GFX_CX - 120.0f + hx, 272.0f + hy, 22.0f, gfx_hex(0xFF5C8A), 60);
         gfx_fill_circle_a(g, GFX_CX + 120.0f + hx, 272.0f + hy, 22.0f, gfx_hex(0xFF5C8A), 60);
     }
@@ -645,8 +710,16 @@ void face_render(gfx_ctx_t *g)
         }
     }
 
-    /* Optional subtle bottom glyph (low battery) */
+    /* Optional subtle bottom glyph (low battery / pre-shutdown Zzz) */
     if (s_face.glyph == FACE_GLYPH_LOW_BATTERY) {
         gfx_draw_battery_low(g, GFX_CX, 398.0f, s_face.glyph_param, gfx_hex(0xFF4D6D));
+    } else if (s_face.glyph == FACE_GLYPH_ZZZ) {
+        float bob = sinf(s_face.time_s * 3.2f) * 5.0f;
+        gfx_draw_text(g, (int)(GFX_CX + 86.0f + hx), (int)(116.0f + hy + bob), "Z", 3, gfx_hex(0x818CF8));
+        gfx_draw_text(g, (int)(GFX_CX + 112.0f + hx), (int)(96.0f + hy - bob * 0.8f), "Z", 2, gfx_hex(0xA5B4FC));
+        gfx_draw_text(g, (int)(GFX_CX + 128.0f + hx), (int)(82.0f + hy + bob * 0.6f), "Z", 2, gfx_hex(0xC7D2FE));
+        int dots = 1 + ((int)(s_face.time_s * 2.5f) % 3);
+        const char *el = (dots == 1) ? "." : (dots == 2 ? ".." : "...");
+        gfx_draw_text(g, GFX_CX - (int)strlen(el) * 9, 390, el, 3, gfx_hex(0x818CF8));
     }
 }

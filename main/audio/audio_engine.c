@@ -93,6 +93,7 @@ static synth_voice_t s_voices[SYNTH_MAX_VOICES];
 static SemaphoreHandle_t s_lock = NULL;
 static esp_codec_dev_handle_t s_spk = NULL;
 static volatile bool s_muted = false;
+static volatile bool s_find_boost = false;
 static volatile int s_volume = 68;
 static volatile float s_master_gain = 0.68f;
 static uint32_t s_rng = 0x12345678U;
@@ -185,7 +186,7 @@ static void audio_task(void *arg)
                 }
 
                 if (muted) mix = 0.0f;
-                else mix *= s_master_gain;
+                else mix *= (s_find_boost ? 1.0f : s_master_gain);
                 if (mix > 0.95f) mix = 0.95f;
                 else if (mix < -0.95f) mix = -0.95f;
                 int16_t pcm = (int16_t)(mix * 28000.0f);
@@ -262,6 +263,11 @@ void audio_set_muted(bool muted)
 bool audio_is_muted(void)
 {
     return s_muted;
+}
+
+void audio_set_find_boost(bool active)
+{
+    s_find_boost = active;
 }
 
 void audio_play_sfx(sfx_id_t id, float pitch_scale, float vol_scale)

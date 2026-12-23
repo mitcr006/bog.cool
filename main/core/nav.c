@@ -20,7 +20,15 @@ static struct {
     bool fidget_active;
     float indicator_timer;
     float trans_offset_x;
-    float charge_happy_t;
+
+    /* Find-my-Bog state */
+    float find_elapsed;
+    float find_cycle_t;
+    int   find_step;
+
+    /* One-line celebratory toast banner (e.g. unlockables) */
+    char  toast_msg[40];
+    float toast_timer;
 } s_nav;
 
 static volatile bool s_req_reload = false;
@@ -31,6 +39,7 @@ static volatile bool s_req_wifi_force = false;
 static volatile bool s_req_ota_screen = false;
 static volatile bool s_req_auth_screen = false;
 static volatile bool s_req_auth_dismiss = false;
+static volatile bool s_req_find = false;
 
 void nav_request_ota_screen(void)
 {
@@ -64,6 +73,42 @@ void nav_request_wifi_screen(bool force_setup_view)
     s_req_wifi_screen = true;
 }
 
+void nav_request_find_start(void)
+{
+    s_req_find = true;
+    power_set_find_active(true);
+}
+
+bool nav_is_finding(void)
+{
+    return (s_nav.mode == APP_MODE_FIND) || s_req_find;
+}
+
+void nav_show_toast(const char *msg, float duration_s)
+{
+    if (!msg || !msg[0]) return;
+    strlcpy(s_nav.toast_msg, msg, sizeof(s_nav.toast_msg));
+    s_nav.toast_timer = (duration_s > 0.5f) ? duration_s : 3.2f;
+}
+
+static void stop_find_mode(bool touched)
+{
+    power_set_find_active(false);
+    audio_set_find_boost(false);
+    haptics_stop();
+    s_nav.mode = APP_MODE_FACE;
+    s_nav.find_elapsed = 0.0f;
+    s_nav.find_cycle_t = 0.0f;
+    s_nav.find_step = 0;
+    if (touched) {
+        face_set_expr(FACE_HAPPY, 1.4f);
+        face_impulse(1.08f, 0.94f, true);
+        audio_play_sfx(SFX_POP, 1.15f, 0.70f);
+    } else {
+        face_set_expr(face_get_resting_expr(), 0.0f);
+    }
+}
+
 static void destroy_current_fidget(void)
 {
     haptics_stop();
@@ -77,6 +122,9 @@ static void destroy_current_fidget(void)
 
 static void enter_fidget_by_id(int canonical_id, int dir)
 {
+    if (canonical_id == BOG_GOLD_BUBBLES_ID && !storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
+        return;
+    }
     const fidget_desc_t *f = fidget_catalogue_get_by_id(canonical_id);
     if (!f) return;
 
@@ -118,6 +166,7 @@ static void enter_active_slot(int slot, int dir)
 
 static void return_to_face(bool check_milestone)
 {
+    storage_flush_stats();
     destroy_current_fidget();
     s_nav.mode = APP_MODE_FACE;
     s_nav.indicator_timer = 1.4f;
@@ -142,11 +191,34 @@ void nav_init(void)
     s_nav.current_id = -1;
     int saved_slot = fidget_catalogue_find_active_slot(storage_get()->last_fidget);
     s_nav.active_slot = (saved_slot >= 0) ? saved_slot : 0;
-    s_nav.charge_happy_t = 12.0f;
+}
+
+static void celebrate_unlock(uint32_t newly_flags)
+{
+    if (!newly_flags) return;
+    fidget_catalogue_rebuild_active();
+    destroy_current_fidget();
+    s_nav.mode = APP_MODE_FACE;
+    s_nav.indicator_timer = 0.0f;
+    s_nav.trans_offset_x = 0.0f;
+    face_set_expr(FACE_SURPRISED, 2.8f);
+    face_impulse(0.90f, 1.14f, true);
+    audio_play_sfx(SFX_SURPRISED, 1.10f, 0.90f);
+    audio_play_sfx(SFX_SUCCESS, 1.15f, 0.85f);
+    haptics_play(HAPTIC_SUCCESS);
+
+    if (newly_flags & BOG_UNLOCK_GOLD_BUBBLES) {
+        nav_show_toast("GOLD BUBBLES UNLOCKED!", 3.8f);
+    } else if (newly_flags & BOG_UNLOCK_GOLD_ACCENT) {
+        nav_show_toast("GOLD ACCENT UNLOCKED!", 3.8f);
+    } else if (newly_flags & BOG_UNLOCK_STAR_FACE) {
+        nav_show_toast("NEW FACE UNLOCKED!", 3.8f);
+    }
 }
 
 void nav_tick(float dt, const bog_input_t *in)
 {
+    storage_tick_flush(dt);
     /* Process thread-safe requests from Bog Studio web server */
     if (s_req_reload) {
         s_req_reload = false;
@@ -181,9 +253,29 @@ void nav_tick(float dt, const bog_input_t *in)
     if (s_req_ota_screen) {
         s_req_ota_screen = false;
         s_req_auth_screen = false;
+        s_req_find = false;
+        if (s_nav.mode == APP_MODE_FIND) {
+            power_set_find_active(false);
+            audio_set_find_boost(false);
+        }
         destroy_current_fidget();
         s_nav.mode = APP_MODE_OTA;
         s_nav.indicator_timer = 0.0f;
+        return;
+    }
+
+    if (s_req_find && s_nav.mode != APP_MODE_OTA) {
+        s_req_find = false;
+        destroy_current_fidget();
+        s_nav.mode = APP_MODE_FIND;
+        s_nav.find_elapsed = 0.0f;
+        s_nav.find_cycle_t = 0.0f;
+        s_nav.find_step = 0;
+        s_nav.indicator_timer = 0.0f;
+        power_set_find_active(true);
+        audio_set_find_boost(true);
+        face_set_expr(FACE_SURPRISED, 30.5f);
+        face_impulse(0.88f, 1.15f, true);
         return;
     }
 
@@ -223,7 +315,66 @@ void nav_tick(float dt, const bog_input_t *in)
         return;
     }
 
-    /* Power / sleep / battery -> Face reactions */
+    /* Toast countdown */
+    if (s_nav.toast_timer > 0.0f) {
+        s_nav.toast_timer -= dt;
+        if (s_nav.toast_timer < 0.0f) s_nav.toast_timer = 0.0f;
+    }
+
+    /* Critical <= 2% clean goodbye shutdown sequence */
+    if (pwr->crit_shutdown_active) {
+        if (s_nav.mode == APP_MODE_FIND) {
+            power_set_find_active(false);
+            audio_set_find_boost(false);
+        }
+        if (s_nav.mode != APP_MODE_FACE) {
+            destroy_current_fidget();
+            s_nav.mode = APP_MODE_FACE;
+            s_nav.indicator_timer = 0.0f;
+        }
+        face_set_resting_expr(FACE_SLEEPY);
+        face_set_expr(FACE_SLEEPY, 0.0f);
+        face_show_glyph(FACE_GLYPH_ZZZ, 1.0f, pwr->battery_pct);
+        face_tick(dt, in, false);
+        return;
+    }
+
+    /* Find-my-Bog active mode: loud chirp + full-bright surprised flash + haptics, stop on touch or 30s */
+    if (s_nav.mode == APP_MODE_FIND) {
+        if (in->touch_down || in->touch_just_pressed || in->tap ||
+            in->boot_short_press || in->power_key_press) {
+            stop_find_mode(true);
+            return;
+        }
+        s_nav.find_elapsed += dt;
+        if (s_nav.find_elapsed >= 30.0f) {
+            stop_find_mode(false);
+            return;
+        }
+        power_wake_now();
+        s_nav.find_cycle_t += dt;
+        if (s_nav.find_step == 0) {
+            audio_play_sfx(SFX_SURPRISED, 1.25f, 1.35f);
+            haptics_play(HAPTIC_DOUBLE);
+            face_set_expr(FACE_SURPRISED, 2.0f);
+            face_impulse(0.88f, 1.15f, true);
+            s_nav.find_step = 1;
+        } else if (s_nav.find_step == 1 && s_nav.find_cycle_t >= 0.18f) {
+            audio_play_sfx(SFX_DING, 1.35f, 1.35f);
+            s_nav.find_step = 2;
+        } else if (s_nav.find_step == 2 && s_nav.find_cycle_t >= 0.36f) {
+            audio_play_sfx(SFX_SURPRISED, 1.55f, 1.35f);
+            haptics_play(HAPTIC_CLICK);
+            s_nav.find_step = 3;
+        } else if (s_nav.find_cycle_t >= 1.25f) {
+            s_nav.find_cycle_t = 0.0f;
+            s_nav.find_step = 0;
+        }
+        face_tick(dt, in, false);
+        return;
+    }
+
+    /* Power / sleep / battery -> Face resting personality */
     if (pwr->just_woke) {
         if (s_nav.mode != APP_MODE_FACE) return_to_face(false);
         face_trigger_wake_sequence();
@@ -231,26 +382,32 @@ void nav_tick(float dt, const bog_input_t *in)
     if (pwr->sleep_state == PWR_DIM_SLEEPY) {
         if (s_nav.mode != APP_MODE_FACE) return_to_face(false);
         face_set_sleepy_mode(true);
+        face_set_resting_expr(FACE_SLEEPY);
     } else if (pwr->sleep_state == PWR_ACTIVE) {
         face_set_sleepy_mode(false);
+        if (pwr->plugged_charging) {
+            face_set_resting_expr(FACE_CONTENT);
+        } else if (pwr->low_batt_5) {
+            face_set_resting_expr(FACE_DIZZY);
+        } else if (pwr->low_battery) {
+            face_set_resting_expr(FACE_SLEEPY);
+        } else {
+            face_set_resting_expr(FACE_NEUTRAL);
+        }
     }
-    if (pwr->low_batt_notify && s_nav.mode == APP_MODE_FACE) {
-        face_set_expr(FACE_SLEEPY, 2.4f);
+    if (pwr->low_batt_5_chirp) {
+        /* One soft low-battery chirp the first time <= 5% is crossed per charge cycle */
+        audio_play_sfx(SFX_ERROR, 1.80f, 0.42f);
+        if (s_nav.mode == APP_MODE_FACE) {
+            face_show_glyph(FACE_GLYPH_LOW_BATTERY, 3.5f, pwr->battery_pct);
+        }
+    } else if (pwr->low_batt_notify && s_nav.mode == APP_MODE_FACE) {
         face_show_glyph(FACE_GLYPH_LOW_BATTERY, 3.0f, pwr->battery_pct);
     }
     if (pwr->just_charged_full && s_nav.mode == APP_MODE_FACE) {
         face_set_expr(FACE_PROUD, 2.5f);
         face_impulse(1.08f, 0.94f, true);
         audio_play_sfx(SFX_SUCCESS, 1.1f, 0.8f);
-    }
-    if (pwr->charging && s_nav.mode == APP_MODE_FACE && pwr->sleep_state == PWR_ACTIVE) {
-        s_nav.charge_happy_t -= dt;
-        if (s_nav.charge_happy_t <= 0.0f) {
-            s_nav.charge_happy_t = 18.0f;
-            if (face_get_expr() == FACE_NEUTRAL) {
-                face_set_expr(FACE_HAPPY, 1.8f);
-            }
-        }
     }
 
     /* Smooth slide transition decay */
@@ -319,6 +476,15 @@ void nav_tick(float dt, const bog_input_t *in)
 
         const fidget_desc_t *f = fidget_catalogue_get_by_id(s_nav.current_id);
         if (f && f->tick) f->tick(dt, in);
+
+        /* Record fidget interaction for unlockables (once per touch gesture or shake) */
+        if (in->touch_just_pressed || in->shake_event) {
+            uint32_t newly = storage_record_interaction(power_get_current_day());
+            if (newly) {
+                celebrate_unlock(newly);
+                return;
+            }
+        }
     } else if (s_nav.mode == APP_MODE_SETTINGS) {
         if (!settings_tick(dt, in)) {
             return_to_face(false);
@@ -402,6 +568,36 @@ static void render_ota_screen(gfx_ctx_t *g)
     gfx_draw_text(g, GFX_CX - (int)strlen(ftr) * 6, 298, ftr, 2, gfx_hex(0x64748B));
 }
 
+static void render_find_screen(gfx_ctx_t *g)
+{
+    face_render(g);
+    float pulse = 0.5f + 0.5f * sinf(s_nav.find_elapsed * 16.0f);
+    gfx_color_t flash_col = (pulse > 0.5f) ? gfx_hex(0xFFFFFF) : gfx_hex(0x38BDF8);
+    gfx_ring(g, GFX_CX, GFX_CY, 222.0f, 14.0f, flash_col, (uint8_t)(130 + pulse * 120));
+    gfx_ring(g, GFX_CX, GFX_CY, 206.0f, 6.0f, gfx_hex(0xFFD166), (uint8_t)(90 + pulse * 140));
+
+    const char *lbl = "TAP TO STOP";
+    int lw = (int)strlen(lbl) * 12 + 28;
+    gfx_fill_rrect_a(g, GFX_CX - lw * 0.5f, 386.0f, (float)lw, 34.0f, 17.0f, gfx_hex(0x0B1220), 230);
+    gfx_draw_text(g, GFX_CX - (lw - 28) / 2, 396, lbl, 2, gfx_hex(0xFFD166));
+}
+
+static void render_toast_banner(gfx_ctx_t *g)
+{
+    if (s_nav.toast_timer <= 0.0f || !s_nav.toast_msg[0]) return;
+    float fade = s_nav.toast_timer / 0.45f;
+    if (fade > 1.0f) fade = 1.0f;
+    uint8_t alpha = (uint8_t)(fade * 245.0f);
+    int tw = (int)strlen(s_nav.toast_msg) * 12;
+    int bw = tw + 30;
+    if (bw > 410) bw = 410;
+    gfx_fill_rrect_a(g, GFX_CX - bw * 0.5f, 68.0f, (float)bw, 34.0f, 17.0f, gfx_hex(0x141B2D), alpha);
+    gfx_ring(g, GFX_CX, GFX_CY, 224.0f, 6.0f, gfx_hex(0xFFD700), (uint8_t)(fade * 140.0f));
+    if (alpha > 80) {
+        gfx_draw_text(g, GFX_CX - tw / 2, 78, s_nav.toast_msg, 2, gfx_hex(0xFFD700));
+    }
+}
+
 void nav_render(gfx_ctx_t *g)
 {
     g->offset_x = (int16_t)roundf(s_nav.trans_offset_x);
@@ -420,11 +616,16 @@ void nav_render(gfx_ctx_t *g)
         render_ota_screen(g);
     } else if (s_nav.mode == APP_MODE_AUTH) {
         auth_screen_render(g);
+    } else if (s_nav.mode == APP_MODE_FIND) {
+        render_find_screen(g);
     }
 
     g->offset_x = 0;
     g->offset_y = 0;
-    render_indicator_dots(g);
+    if (s_nav.mode != APP_MODE_FIND) {
+        render_indicator_dots(g);
+    }
+    render_toast_banner(g);
 }
 
 app_mode_t nav_get_mode(void)

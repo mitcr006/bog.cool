@@ -368,6 +368,52 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
 .pin-err{font-size:12px;color:var(--danger-deep);font-weight:600;min-height:18px;margin:8px 0 10px}
 .pin-actions{display:flex;gap:8px}
 .pin-actions button{flex:1}
+/* Share-a-Design, Find-my-Bog & Unlockables */
+.design-bar{
+  background:var(--card);border:2px solid var(--ink);border-radius:20px;
+  padding:13px 15px;margin-bottom:14px;box-shadow:0 4px 0 rgba(17,17,17,.85);
+}
+.design-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.design-hd h3{margin:0;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.7px;color:var(--brown)}
+.design-btns{display:flex;gap:8px;flex-wrap:wrap}
+.design-sub{font-size:12px;color:var(--muted);margin:6px 0 0;line-height:1.35}
+.design-msg{font-size:12.5px;margin-top:8px;display:none;font-weight:700}
+.design-msg.show{display:block}
+.design-msg.ok{color:#1D7A2C}
+.design-msg.err{color:var(--danger-deep)}
+.item.locked-item{opacity:.58;filter:grayscale(.55);background:var(--well)}
+.lbadge{
+  font-size:10px;font-weight:800;letter-spacing:.5px;padding:2px 7px;border-radius:999px;
+  background:rgba(17,17,17,.12);color:var(--muted);border:1px solid var(--line);
+}
+.gbadge{
+  font-size:10px;font-weight:800;letter-spacing:.5px;padding:2px 7px;border-radius:999px;
+  background:linear-gradient(135deg,#FDE68A,#F59E0B);color:#111;border:1px solid #B07C10;
+}
+.swatch.gold-swatch{background:linear-gradient(135deg,#FFF3B0 0%,#FFD700 48%,#D97706 100%)!important}
+.swatch.locked{
+  opacity:.42;filter:grayscale(.8);cursor:not-allowed;position:relative;
+  display:inline-flex;align-items:center;justify-content:center;font-size:15px;color:#111;
+}
+.swatch-note{font-size:11.5px;color:var(--muted);margin-top:6px;font-weight:600}
+.unlock-row{
+  padding:10px 0;border-bottom:1px solid var(--line);
+}
+.unlock-row:last-child{border-bottom:none;padding-bottom:2px}
+.unlock-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:700}
+.unlock-sub{font-size:12px;color:var(--muted);margin-top:3px;font-weight:600}
+.unlock-bar{height:7px;border-radius:999px;background:#E7D9AC;overflow:hidden;margin-top:6px}
+.unlock-fill{height:100%;background:linear-gradient(90deg,var(--accent),#FFD700);transition:width .25s}
+.unlock-row.is-locked .unlock-top{color:var(--muted)}
+.unlock-row.is-done .unlock-sub{color:#1D7A2C}
+.find-btn{
+  width:100%;padding:12px 16px;border-radius:999px;border:2px solid var(--ink);
+  background:linear-gradient(135deg,#FFD166,#F59E0B);color:var(--ink);
+  font-weight:800;font-size:14px;cursor:pointer;font-family:inherit;
+  box-shadow:0 4px 0 rgba(17,17,17,.85);transition:.12s;
+}
+.find-btn:active{transform:translateY(2px);box-shadow:none}
+.find-btn:disabled{opacity:.6;cursor:wait}
 </style>
 </head>
 <body>
@@ -489,6 +535,19 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
       <div class="full-warn" id="fullWarn">All 8 custom slots are used. Edit or delete one below to create a new fidget.</div>
     </section>
 
+    <section class="design-bar">
+      <div class="design-hd">
+        <h3>Share a Design</h3>
+        <div class="design-btns">
+          <button type="button" class="sm-btn" onclick="exportDesign()">Export JSON</button>
+          <button type="button" class="sm-btn" onclick="triggerImportDesign()">Import JSON</button>
+          <input type="file" id="designFile" accept=".json,application/json" style="display:none" onchange="onDesignFilePick()">
+        </div>
+      </div>
+      <div class="design-sub">Export your fidget order, toggles, custom fidgets &amp; theme (no Wi-Fi data included), or import a design from another Bog.</div>
+      <div class="design-msg" id="designMsg"></div>
+    </section>
+
     <div class="filters" id="catBar"></div>
     <div class="bar">
       <div class="stat-pill" id="enabledStat">0 / 32 enabled</div>
@@ -503,8 +562,15 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
 
   <div class="panel" id="panelD">
     <div class="card">
+      <h2>Find My Bog</h2>
+      <p class="wifi-sub" style="margin-bottom:10px">Lost Bog in a sofa gap or coat pocket? Trigger a loud chirp, full-brightness flash &amp; haptic pulse for up to 30 seconds. Stops instantly on any touch.</p>
+      <button type="button" class="find-btn" id="findBogBtn" onclick="triggerFindBog()">Find My Bog</button>
+      <div class="ota-msg" id="findMsg"></div>
+    </div>
+    <div class="card">
       <h2>Accent Colour</h2>
       <div class="swatches" id="swatchRow"></div>
+      <div class="swatch-note" id="goldSwatchNote"></div>
     </div>
     <div class="card">
       <h2>Display &amp; Audio</h2>
@@ -580,7 +646,13 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
       </div>
     </div>
     <div class="card">
+      <h2>Unlockables</h2>
+      <div id="unlockList"></div>
+    </div>
+    <div class="card">
       <h2>Stats</h2>
+      <div class="row"><span>Total Taps</span><span id="stTaps">0</span></div>
+      <div class="row"><span>Days Used</span><span id="stDays">0</span></div>
       <div class="row"><span>Total Fidgets</span><span id="stTot">0</span></div>
       <div class="row"><span>Flappy Best</span><span id="stFlap">0</span></div>
       <div class="row" style="margin-bottom:0"><span>Device ID</span><span id="stId" style="color:var(--muted);font-size:12px"></span></div>
@@ -602,7 +674,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
 </div>
 
 <script>
-const ACCENTS=["#00f5d4","#38bdf8","#ff5c8a","#ffd166","#a78bfa","#4ade80"];
+const ACCENTS=["#00f5d4","#38bdf8","#ff5c8a","#ffd166","#a78bfa","#4ade80","#ffd700"];
 const CATS=["All","Custom","Classic","Utility","Tactile","IMU","Calm","Games"];
 const ENGINES=["Orbit","Ripple","Pop","Spring","Trail","Dial","Swarm","Strum"];
 const SHAPES=["Circle","Diamond","Square","Star","Ring"];
@@ -1556,14 +1628,33 @@ function renderCats(){
 function renderList(){
   if(!state) return;
   const list=document.getElementById("fidgetList");
-  const enCnt=state.fidgets.filter(f=>f.enabled).length;
-  document.getElementById("enabledStat").textContent=`${enCnt} / ${state.fidgets.length} enabled`;
+  const unlockedFids=state.fidgets.filter(f=>!f.locked);
+  const enCnt=unlockedFids.filter(f=>f.enabled).length;
+  document.getElementById("enabledStat").textContent=`${enCnt} / ${unlockedFids.length} enabled`;
+  const taps=(state.unlockables?.total_taps||0);
   list.innerHTML="";
   let shown=0;
   state.fidgets.forEach((f,idx)=>{
     if(curCat!=="All" && f.cat!==curCat) return;
     shown++;
     const el=document.createElement("div");
+    if(f.locked){
+      const goal=f.unlock_taps||5000;
+      el.className="item locked-item";
+      el.dataset.idx=idx;
+      el.innerHTML=`
+        <div class="handle" style="opacity:.35;cursor:default">🔒</div>
+        <div class="dot" style="background:${escHtml(f.color)}"></div>
+        <div class="info">
+          <div class="name-row">
+            <div class="name">${escHtml(f.name)}</div>
+            <span class="lbadge">LOCKED</span>
+          </div>
+          <div class="meta">Unlocks at ${goal.toLocaleString()} taps — you're on ${taps.toLocaleString()}</div>
+        </div>`;
+      list.appendChild(el);
+      return;
+    }
     el.className="item"+(f.custom?" custom-item":"")+(f.enabled?"":" disabled");
     el.dataset.idx=idx;
     const metaTxt=f.custom
@@ -1578,7 +1669,7 @@ function renderList(){
       <div class="info">
         <div class="name-row">
           <div class="name">${escHtml(f.name)}</div>
-          ${f.custom?`<span class="cbadge">CUSTOM</span>`:""}
+          ${f.custom?`<span class="cbadge">CUSTOM</span>`:(f.unlockable?`<span class="gbadge">GOLD</span>`:"")}
         </div>
         <div class="meta">${metaTxt}</div>
       </div>
@@ -1649,7 +1740,7 @@ function toggleItem(idx,val){
   renderList();scheduleSaveFidgets();
 }
 function setAll(val){
-  state.fidgets.forEach(f=>{if(curCat==="All"||f.cat===curCat) f.enabled=val;});
+  state.fidgets.forEach(f=>{if(!f.locked && (curCat==="All"||f.cat===curCat)) f.enabled=val;});
   renderList();scheduleSaveFidgets();
 }
 async function resetOrder(){
@@ -1680,6 +1771,11 @@ function renderSettings(){
   document.getElementById("stTot").textContent=state.total_fidgets;
   document.getElementById("stFlap").textContent=state.flappy_best;
   document.getElementById("stId").textContent=state.device_id;
+  const unl=state.unlockables||{};
+  const taps=unl.total_taps||0;
+  const days=unl.streak_days||0;
+  if(document.getElementById("stTaps")) document.getElementById("stTaps").textContent=taps.toLocaleString();
+  if(document.getElementById("stDays")) document.getElementById("stDays").textContent=days.toLocaleString();
   if(document.getElementById("fwSlot")) document.getElementById("fwSlot").textContent=state.fw_slot||"—";
   if(document.getElementById("fwVer")) document.getElementById("fwVer").textContent=state.fw_ver||"—";
   if(document.getElementById("fwBuilt")) document.getElementById("fwBuilt").textContent=state.fw_built||"—";
@@ -1701,10 +1797,144 @@ function renderSettings(){
   if(sat){sat.textContent=sec.authenticated?"Unlocked (30m)":"PIN Required";sat.style.color=sec.authenticated?"#4ade80":"#ffd166";}
   if(su) su.style.display=sec.authenticated?"none":"inline-block";
   if(sl) sl.style.display=sec.authenticated?"inline-block":"none";
-  document.getElementById("swatchRow").innerHTML=ACCENTS.map((c,i)=>
-    `<button class="swatch ${s.accent_idx===i?"active":""}" style="background:${c}" onclick="setAccent(${i})"></button>`
-  ).join("");
+  const goldAccUnlocked=!!unl.gold_accent;
+  document.getElementById("swatchRow").innerHTML=ACCENTS.map((c,i)=>{
+    if(i===6){
+      if(!goldAccUnlocked){
+        return `<button class="swatch gold-swatch locked" disabled title="Unlocks at 7 days — you're on ${days}">🔒</button>`;
+      }
+      return `<button class="swatch gold-swatch ${s.accent_idx===i?"active":""}" title="Gold (Unlocked)" onclick="setAccent(${i})"></button>`;
+    }
+    return `<button class="swatch ${s.accent_idx===i?"active":""}" style="background:${c}" onclick="setAccent(${i})"></button>`;
+  }).join("");
+  const gn=document.getElementById("goldSwatchNote");
+  if(gn){
+    gn.textContent=goldAccUnlocked
+      ? "Gold accent unlocked ✓"
+      : `Gold accent: Unlocks at ${unl.days_gold_accent||7} days — you're on ${days}`;
+  }
+  renderUnlockables();
   document.querySelectorAll("#sleepSeg button").forEach(b=>b.classList.toggle("active",parseInt(b.dataset.v,10)===s.sleep_mode));
+}
+function renderUnlockables(){
+  const box=document.getElementById("unlockList");
+  if(!box || !state) return;
+  const u=state.unlockables||{};
+  const taps=u.total_taps||0;
+  const days=u.streak_days||0;
+  const items=[
+    {
+      title:"Star-Eyes Face",
+      done:!!u.star_face,
+      pct:Math.min(100,Math.round((taps/(u.taps_star_face||1000))*100)),
+      sub:u.star_face
+        ? "Unlocked ✓ — Active in Bog's face rotation"
+        : `Unlocks at ${(u.taps_star_face||1000).toLocaleString()} taps — you're on ${taps.toLocaleString()}`
+    },
+    {
+      title:"Golden Bubbles Fidget",
+      done:!!u.gold_bubbles,
+      pct:Math.min(100,Math.round((taps/(u.taps_gold_bubbles||5000))*100)),
+      sub:u.gold_bubbles
+        ? "Unlocked ✓ — Available in your Fidgets list"
+        : `Unlocks at ${(u.taps_gold_bubbles||5000).toLocaleString()} taps — you're on ${taps.toLocaleString()}`
+    },
+    {
+      title:"Gold Accent Colour",
+      done:!!u.gold_accent,
+      pct:Math.min(100,Math.round((days/(u.days_gold_accent||7))*100)),
+      sub:u.gold_accent
+        ? "Unlocked ✓ — Selectable in Accent Colour above"
+        : `Unlocks at ${u.days_gold_accent||7} days — you're on ${days}`
+    }
+  ];
+  box.innerHTML=items.map(it=>`
+    <div class="unlock-row ${it.done?"is-done":"is-locked"}">
+      <div class="unlock-top">
+        <span>${it.done?"★ ":"🔒 "}${escHtml(it.title)}</span>
+        <span class="${it.done?"gbadge":"lbadge"}">${it.done?"UNLOCKED":it.pct+"%"}</span>
+      </div>
+      <div class="unlock-sub">${escHtml(it.sub)}</div>
+      <div class="unlock-bar"><div class="unlock-fill" style="width:${it.done?100:it.pct}%"></div></div>
+    </div>`).join("");
+}
+async function triggerFindBog(){
+  const btn=document.getElementById("findBogBtn");
+  const msg=document.getElementById("findMsg");
+  if(btn) btn.disabled=true;
+  if(msg){msg.className="ota-msg show";msg.textContent="Paging Bog…";}
+  try{
+    const r=await fetch("/api/find",{method:"POST"});
+    const d=await r.json().catch(()=>({ok:false}));
+    if(r.ok && d.ok){
+      if(msg){msg.className="ota-msg show ok";msg.textContent="Bog is chirping & flashing at full brightness (up to 30s) — tap Bog's screen to stop.";}
+      toast("Paging Bog!");
+    }else{
+      if(msg){msg.className="ota-msg show err";msg.textContent=d.error||"Could not trigger Find My Bog.";}
+    }
+  }catch(e){
+    if(msg){msg.className="ota-msg show err";msg.textContent="Could not reach Bog.";}
+  }finally{
+    if(btn) btn.disabled=false;
+  }
+}
+function setDesignMsg(text,kind){
+  const el=document.getElementById("designMsg");
+  if(!el) return;
+  if(!text){el.className="design-msg";el.textContent="";return;}
+  el.className="design-msg show"+(kind?" "+kind:"");
+  el.textContent=text;
+}
+async function exportDesign(){
+  setDesignMsg("Exporting design…","");
+  try{
+    const r=await fetch("/api/design/export",{cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const txt=await r.text();
+    const blob=new Blob([txt],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download="bog-design.json";
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    setDesignMsg("Downloaded bog-design.json ✓","ok");
+    toast("Design exported ✓");
+  }catch(e){
+    setDesignMsg("Could not export design from Bog.","err");
+  }
+}
+function triggerImportDesign(){
+  const inp=document.getElementById("designFile");
+  if(!inp) return;
+  inp.value="";
+  inp.click();
+}
+async function onDesignFilePick(){
+  const inp=document.getElementById("designFile");
+  const f=inp?.files?.[0];
+  if(!f) return;
+  if(f.size===0){setDesignMsg("Selected file is empty — layout unchanged.","err");return;}
+  if(f.size>256*1024){setDesignMsg("Design file exceeds 256 KB limit — layout unchanged.","err");return;}
+  let text="";
+  try{text=await f.text();}catch(e){setDesignMsg("Could not read file — layout unchanged.","err");return;}
+  setDesignMsg(`Importing ${f.name}…`,"");
+  try{
+    const r=await authFetch("/api/design/import",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:text
+    },"IMPORT DESIGN");
+    const d=await r.json().catch(()=>({ok:false}));
+    if(r.ok && d.ok){
+      setDesignMsg(`Imported design (${d.enabled_count} fidgets enabled, ${d.custom_imported} custom) ✓`,"ok");
+      toast("Design imported ✓");
+      await loadState();
+    }else{
+      setDesignMsg((d.error||"Invalid design file")+" — current layout unchanged.","err");
+    }
+  }catch(e){
+    setDesignMsg("Network error importing design — current layout unchanged.","err");
+  }
 }
 function onPrefInput(){
   state.settings.brightness=parseInt(document.getElementById("brightRng").value,10);

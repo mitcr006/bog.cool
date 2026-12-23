@@ -1,6 +1,7 @@
 #include "core/storage.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "esp_timer.h"
 #include "esp_log.h"
 #include <string.h>
 
@@ -14,9 +15,12 @@ static const uint32_t s_accent_palette[BOG_ACCENT_COUNT] = {
     0xFFD166, /* Amber */
     0xA78BFA, /* Violet */
     0x4ADE80, /* Lime */
+    0xFFD700, /* Gold (unlockable at 7 days) */
 };
 
 static bog_config_t s_cfg;
+static bool  s_stats_dirty = false;
+static float s_stats_dirty_t = 0.0f;
 
 static void load_str(nvs_handle_t h, const char *key, char *dst, size_t max_len)
 {
@@ -51,7 +55,7 @@ static void sanitize_order(uint8_t *ord, int in_count)
     memcpy(s_cfg.fidget_order, out, BOG_MAX_FIDGETS);
 }
 
-static void clamp_custom(bog_custom_fidget_t *c)
+void storage_clamp_custom(bog_custom_fidget_t *c)
 {
     c->name[sizeof(c->name) - 1] = '\0';
     c->prompt[sizeof(c->prompt) - 1] = '\0';
@@ -82,7 +86,7 @@ static void save_layout_nvs(void)
 {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_blob(h, "fid_ord40", s_cfg.fidget_order, BOG_MAX_FIDGETS);
+        nvs_set_blob(h, "fid_ord41", s_cfg.fidget_order, BOG_MAX_FIDGETS);
         nvs_set_u64(h, "fid_mask64", s_cfg.fidget_enabled_mask);
         nvs_commit(h);
         nvs_close(h);
@@ -94,11 +98,26 @@ static void save_custom_nvs(void)
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_blob(h, "custom_fids", s_cfg.custom, sizeof(s_cfg.custom));
-        nvs_set_blob(h, "fid_ord40", s_cfg.fidget_order, BOG_MAX_FIDGETS);
+        nvs_set_blob(h, "fid_ord41", s_cfg.fidget_order, BOG_MAX_FIDGETS);
         nvs_set_u64(h, "fid_mask64", s_cfg.fidget_enabled_mask);
         nvs_commit(h);
         nvs_close(h);
     }
+}
+
+static void save_unlock_stats_nvs(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u32(h, "tot_taps",  s_cfg.total_taps);
+        nvs_set_u32(h, "last_day",  s_cfg.last_used_day);
+        nvs_set_u32(h, "strk_days", s_cfg.streak_days);
+        nvs_set_u32(h, "unl_flags", s_cfg.unlock_flags);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    s_stats_dirty = false;
+    s_stats_dirty_t = 0.0f;
 }
 
 void storage_init(void)
@@ -121,11 +140,18 @@ void storage_init(void)
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         nvs_get_i32(h, "last_fidget", &s_cfg.last_fidget);
         nvs_get_i32(h, "flappy_best", &s_cfg.flappy_best);
-        nvs_get_u32(h, "tot_fidget", &s_cfg.total_fidgets);
+        nvs_get_u32(h, "tot_fidget",  &s_cfg.total_fidgets);
+        nvs_get_u32(h, "tot_taps",    &s_cfg.total_taps);
+        nvs_get_u32(h, "last_day",    &s_cfg.last_used_day);
+        nvs_get_u32(h, "strk_days",   &s_cfg.streak_days);
+        nvs_get_u32(h, "unl_flags",   &s_cfg.unlock_flags);
         uint8_t v = 0;
         if (nvs_get_u8(h, "volume", &v) == ESP_OK && v <= 100) s_cfg.volume = v;
         if (nvs_get_u8(h, "bright", &v) == ESP_OK && v >= 15 && v <= 100) s_cfg.brightness = v;
         if (nvs_get_u8(h, "accent", &v) == ESP_OK && v < BOG_ACCENT_COUNT) s_cfg.accent_idx = v;
+        if (s_cfg.accent_idx == BOG_ACCENT_GOLD_IDX && !(s_cfg.unlock_flags & BOG_UNLOCK_GOLD_ACCENT)) {
+            s_cfg.accent_idx = 0;
+        }
         if (nvs_get_u8(h, "muted", &v) == ESP_OK) s_cfg.muted = (v != 0);
         if (nvs_get_u8(h, "sleep_m", &v) == ESP_OK && v <= 2) s_cfg.sleep_mode = v;
         if (nvs_get_u8(h, "hap_en", &v) == ESP_OK) s_cfg.haptics_enabled = (v != 0);
@@ -142,15 +168,20 @@ void storage_init(void)
             }
         }
 
-        /* Load 40-slot order (with automatic fallback from legacy 32-slot order) */
+        /* Load 41-slot order (with automatic fallback from legacy 40-slot / 32-slot order) */
         uint8_t tmp_ord[BOG_MAX_FIDGETS];
         size_t blen = sizeof(tmp_ord);
-        if (nvs_get_blob(h, "fid_ord40", tmp_ord, &blen) == ESP_OK && blen > 0) {
+        if (nvs_get_blob(h, "fid_ord41", tmp_ord, &blen) == ESP_OK && blen > 0) {
             sanitize_order(tmp_ord, (int)blen);
         } else {
-            blen = BOG_BUILTIN_FIDGETS;
-            if (nvs_get_blob(h, "fid_order", tmp_ord, &blen) == ESP_OK && blen == BOG_BUILTIN_FIDGETS) {
+            blen = sizeof(tmp_ord);
+            if (nvs_get_blob(h, "fid_ord40", tmp_ord, &blen) == ESP_OK && blen > 0) {
                 sanitize_order(tmp_ord, (int)blen);
+            } else {
+                blen = BOG_BUILTIN_FIDGETS;
+                if (nvs_get_blob(h, "fid_order", tmp_ord, &blen) == ESP_OK && blen == BOG_BUILTIN_FIDGETS) {
+                    sanitize_order(tmp_ord, (int)blen);
+                }
             }
         }
 
@@ -159,7 +190,7 @@ void storage_init(void)
         if (nvs_get_blob(h, "custom_fids", s_cfg.custom, &clen) == ESP_OK && clen == sizeof(s_cfg.custom)) {
             for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
                 if (s_cfg.custom[i].used) {
-                    clamp_custom(&s_cfg.custom[i]);
+                    storage_clamp_custom(&s_cfg.custom[i]);
                 } else {
                     s_cfg.fidget_enabled_mask &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
                 }
@@ -168,14 +199,20 @@ void storage_init(void)
             memset(s_cfg.custom, 0, sizeof(s_cfg.custom));
         }
 
+        if (!(s_cfg.unlock_flags & BOG_UNLOCK_GOLD_BUBBLES)) {
+            s_cfg.fidget_enabled_mask &= ~(1ULL << BOG_GOLD_BUBBLES_ID);
+        }
+
         load_str(h, "wifi_ssid", s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid));
         load_str(h, "wifi_pass", s_cfg.wifi_pass, sizeof(s_cfg.wifi_pass));
         nvs_close(h);
     }
 
-    ESP_LOGI(TAG, "Loaded NVS: vol=%u bright=%u accent=%u custom=%d ssid='%s'",
+    ESP_LOGI(TAG, "Loaded NVS: vol=%u bright=%u accent=%u custom=%d taps=%lu days=%lu unl=0x%lx ssid='%s'",
              s_cfg.volume, s_cfg.brightness, s_cfg.accent_idx,
-             storage_custom_count(), s_cfg.wifi_ssid);
+             storage_custom_count(), (unsigned long)s_cfg.total_taps,
+             (unsigned long)s_cfg.streak_days, (unsigned long)s_cfg.unlock_flags,
+             s_cfg.wifi_ssid);
 }
 
 const bog_config_t *storage_get(void)
@@ -200,6 +237,9 @@ void storage_set_prefs(uint8_t volume, uint8_t brightness, uint8_t accent_idx, b
     if (brightness < 15) brightness = 15;
     if (brightness > 100) brightness = 100;
     if (accent_idx >= BOG_ACCENT_COUNT) accent_idx = 0;
+    if (accent_idx == BOG_ACCENT_GOLD_IDX && !storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT)) {
+        accent_idx = 0;
+    }
     if (sleep_mode > 2) sleep_mode = 0;
 
     s_cfg.volume = volume;
@@ -240,11 +280,14 @@ void storage_set_fidget_layout(const uint8_t *order, int count, uint64_t enabled
     if (order && count > 0) {
         sanitize_order((uint8_t *)order, count);
     }
-    /* Never enable unused custom slots */
+    /* Never enable unused custom slots or locked unlockables */
     for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
         if (!s_cfg.custom[i].used) {
             enabled_mask &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
         }
+    }
+    if (!storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
+        enabled_mask &= ~(1ULL << BOG_GOLD_BUBBLES_ID);
     }
     s_cfg.fidget_enabled_mask = enabled_mask;
     save_layout_nvs();
@@ -254,9 +297,12 @@ void storage_reset_fidget_layout(void)
 {
     uint8_t def_ord[BOG_MAX_FIDGETS];
     int pos = 0;
-    /* Put active custom fidgets first, then built-ins 0..31, then unused custom slots */
+    /* Put active custom fidgets first, then unlocked bonus fidget, then built-ins 0..31, then unused slots */
     for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
         if (s_cfg.custom[i].used) def_ord[pos++] = (uint8_t)(BOG_BUILTIN_FIDGETS + i);
+    }
+    if (storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
+        def_ord[pos++] = (uint8_t)BOG_GOLD_BUBBLES_ID;
     }
     for (int i = 0; i < BOG_BUILTIN_FIDGETS; i++) {
         def_ord[pos++] = (uint8_t)i;
@@ -264,9 +310,15 @@ void storage_reset_fidget_layout(void)
     for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
         if (!s_cfg.custom[i].used) def_ord[pos++] = (uint8_t)(BOG_BUILTIN_FIDGETS + i);
     }
+    if (!storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
+        def_ord[pos++] = (uint8_t)BOG_GOLD_BUBBLES_ID;
+    }
     uint64_t mask = 0xFFFFFFFFULL;
     for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
         if (s_cfg.custom[i].used) mask |= (1ULL << (BOG_BUILTIN_FIDGETS + i));
+    }
+    if (storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
+        mask |= (1ULL << BOG_GOLD_BUBBLES_ID);
     }
     storage_set_fidget_layout(def_ord, BOG_MAX_FIDGETS, mask);
 }
@@ -292,7 +344,7 @@ int storage_save_custom_fidget(int slot, const bog_custom_fidget_t *spec)
 
     bog_custom_fidget_t copy = *spec;
     copy.used = 1;
-    clamp_custom(&copy);
+    storage_clamp_custom(&copy);
     s_cfg.custom[slot] = copy;
 
     uint8_t fid = (uint8_t)(BOG_BUILTIN_FIDGETS + slot);
@@ -373,6 +425,151 @@ uint32_t storage_inc_total_fidgets(void)
         nvs_close(h);
     }
     return s_cfg.total_fidgets;
+}
+
+bool storage_has_unlock(uint32_t flag)
+{
+    return (s_cfg.unlock_flags & flag) == flag;
+}
+
+uint32_t storage_record_interaction(uint32_t current_day)
+{
+    s_cfg.total_taps++;
+    bool day_changed = false;
+
+    if (current_day > 0 && current_day != s_cfg.last_used_day) {
+        /* If upgrading synthetic offline day 1 to a real calendar day within 12h of boot,
+         * adopt the real calendar day without double-counting the same session. */
+        int64_t up_s = esp_timer_get_time() / 1000000LL;
+        if (s_cfg.last_used_day == 1 && current_day > 10000 && up_s < 43200) {
+            s_cfg.last_used_day = current_day;
+            day_changed = true;
+        } else {
+            s_cfg.last_used_day = current_day;
+            s_cfg.streak_days++;
+            day_changed = true;
+        }
+    }
+
+    uint32_t newly = 0;
+    if (!(s_cfg.unlock_flags & BOG_UNLOCK_STAR_FACE) && s_cfg.total_taps >= BOG_TAPS_STAR_FACE) {
+        s_cfg.unlock_flags |= BOG_UNLOCK_STAR_FACE;
+        newly |= BOG_UNLOCK_STAR_FACE;
+        ESP_LOGI(TAG, "UNLOCKED: Star-Eyes Face at %lu taps!", (unsigned long)s_cfg.total_taps);
+    }
+    if (!(s_cfg.unlock_flags & BOG_UNLOCK_GOLD_BUBBLES) && s_cfg.total_taps >= BOG_TAPS_GOLD_BUBBLES) {
+        s_cfg.unlock_flags |= BOG_UNLOCK_GOLD_BUBBLES;
+        newly |= BOG_UNLOCK_GOLD_BUBBLES;
+        /* Auto-enable Golden Bubbles and place it at the front of the fidget order */
+        s_cfg.fidget_enabled_mask |= (1ULL << BOG_GOLD_BUBBLES_ID);
+        uint8_t new_ord[BOG_MAX_FIDGETS];
+        int pos = 0;
+        new_ord[pos++] = (uint8_t)BOG_GOLD_BUBBLES_ID;
+        for (int i = 0; i < BOG_MAX_FIDGETS && pos < BOG_MAX_FIDGETS; i++) {
+            if (s_cfg.fidget_order[i] != BOG_GOLD_BUBBLES_ID) {
+                new_ord[pos++] = s_cfg.fidget_order[i];
+            }
+        }
+        sanitize_order(new_ord, pos);
+        save_layout_nvs();
+        ESP_LOGI(TAG, "UNLOCKED: Golden Bubbles at %lu taps!", (unsigned long)s_cfg.total_taps);
+    }
+    if (!(s_cfg.unlock_flags & BOG_UNLOCK_GOLD_ACCENT) && s_cfg.streak_days >= BOG_DAYS_GOLD_ACCENT) {
+        s_cfg.unlock_flags |= BOG_UNLOCK_GOLD_ACCENT;
+        newly |= BOG_UNLOCK_GOLD_ACCENT;
+        ESP_LOGI(TAG, "UNLOCKED: Gold Accent at %lu days!", (unsigned long)s_cfg.streak_days);
+    }
+
+    if (newly != 0 || day_changed || (s_cfg.total_taps % 5U) == 0) {
+        save_unlock_stats_nvs();
+    } else {
+        s_stats_dirty = true;
+        s_stats_dirty_t = 0.0f;
+    }
+    return newly;
+}
+
+void storage_tick_flush(float dt)
+{
+    if (!s_stats_dirty) return;
+    s_stats_dirty_t += dt;
+    if (s_stats_dirty_t >= 2.0f) {
+        save_unlock_stats_nvs();
+    }
+}
+
+void storage_flush_stats(void)
+{
+    if (s_stats_dirty) {
+        save_unlock_stats_nvs();
+    }
+}
+
+void storage_apply_design(const uint8_t *order, int order_count, uint64_t enabled_mask,
+                          const bog_custom_fidget_t customs[BOG_MAX_CUSTOM],
+                          uint8_t volume, uint8_t brightness, uint8_t accent_idx,
+                          bool muted, uint8_t sleep_mode,
+                          bool haptics_enabled, uint8_t haptics_intensity)
+{
+    /* 1. Replace custom slots 0..BOG_MAX_CUSTOM-1 */
+    for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
+        if (customs && customs[i].used) {
+            bog_custom_fidget_t c = customs[i];
+            c.used = 1;
+            storage_clamp_custom(&c);
+            s_cfg.custom[i] = c;
+        } else {
+            memset(&s_cfg.custom[i], 0, sizeof(s_cfg.custom[i]));
+        }
+    }
+
+    /* 2. Apply order and enabled mask (strictly masking unused customs & locked unlockables) */
+    sanitize_order((uint8_t *)order, order_count);
+    for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
+        if (!s_cfg.custom[i].used) {
+            enabled_mask &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
+        }
+    }
+    if (!storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
+        enabled_mask &= ~(1ULL << BOG_GOLD_BUBBLES_ID);
+    }
+    s_cfg.fidget_enabled_mask = enabled_mask;
+
+    /* 3. Apply preferences & haptics */
+    if (volume > 100) volume = 100;
+    if (brightness < 15) brightness = 15;
+    if (brightness > 100) brightness = 100;
+    if (accent_idx >= BOG_ACCENT_COUNT) accent_idx = 0;
+    if (accent_idx == BOG_ACCENT_GOLD_IDX && !storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT)) {
+        accent_idx = 0;
+    }
+    if (sleep_mode > 2) sleep_mode = 0;
+    if (haptics_intensity > 100) haptics_intensity = 100;
+
+    s_cfg.volume = volume;
+    s_cfg.brightness = brightness;
+    s_cfg.accent_idx = accent_idx;
+    s_cfg.muted = muted;
+    s_cfg.sleep_mode = sleep_mode;
+    s_cfg.haptics_enabled = haptics_enabled;
+    s_cfg.haptics_intensity = haptics_intensity;
+
+    /* 4. Single NVS transaction commit */
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_blob(h, "custom_fids", s_cfg.custom, sizeof(s_cfg.custom));
+        nvs_set_blob(h, "fid_ord41",   s_cfg.fidget_order, BOG_MAX_FIDGETS);
+        nvs_set_u64(h,  "fid_mask64",  s_cfg.fidget_enabled_mask);
+        nvs_set_u8(h,   "volume",      s_cfg.volume);
+        nvs_set_u8(h,   "bright",      s_cfg.brightness);
+        nvs_set_u8(h,   "accent",      s_cfg.accent_idx);
+        nvs_set_u8(h,   "muted",       s_cfg.muted ? 1 : 0);
+        nvs_set_u8(h,   "sleep_m",     s_cfg.sleep_mode);
+        nvs_set_u8(h,   "hap_en",      s_cfg.haptics_enabled ? 1 : 0);
+        nvs_set_u8(h,   "hap_int",     s_cfg.haptics_intensity);
+        nvs_commit(h);
+        nvs_close(h);
+    }
 }
 
 void storage_set_wifi(const char *ssid, const char *pass)

@@ -4,6 +4,9 @@
 #include "core/storage.h"
 #include "core/power.h"
 #include "core/nav.h"
+#include "core/usb_cap.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -11,6 +14,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_random.h"
+#include "esp_sntp.h"
 #include "mdns.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -29,6 +33,7 @@ static esp_timer_handle_t s_ap_off_timer = NULL;
 static bool s_wifi_inited = false;
 static bool s_wifi_started = false;
 static bool s_mdns_inited = false;
+static bool s_sntp_inited = false;
 
 static volatile bool s_connected = false;
 static volatile bool s_ap_active = false;
@@ -53,6 +58,23 @@ static void generate_ap_pass(void)
     }
     tmp[pos] = '\0';
     strlcpy(s_ap_pass, tmp, sizeof(s_ap_pass));
+}
+
+static void on_sntp_sync(struct timeval *tv)
+{
+    (void)tv;
+    power_sync_rtc_from_system();
+    ESP_LOGI(TAG, "SNTP time synced");
+}
+
+static void ensure_sntp_init(void)
+{
+    if (s_sntp_inited) return;
+    esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
+    esp_sntp_setservername(0, "pool.ntp.org");
+    sntp_set_time_sync_notification_cb(on_sntp_sync);
+    esp_sntp_init();
+    s_sntp_inited = true;
 }
 
 static void ensure_mdns_init(void)
@@ -145,7 +167,9 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         s_retry_count = 0;
         s_prov_status = WIFI_PROV_CONNECTED;
         s_prov_err[0] = '\0';
+        esp_wifi_set_ps(WIFI_PS_NONE);
         ensure_mdns_init();
+        ensure_sntp_init();
         web_server_start();
         ESP_LOGI(TAG, "Bog Studio live at http://%s.local/ (http://%s/)", BOG_MDNS_HOST, s_ip_str);
 
@@ -173,6 +197,7 @@ static void ensure_wifi_stack_init(void)
     ESP_ERROR_CHECK(esp_wifi_init(&wcfg));
     /* Store Wi-Fi credentials exclusively in Bog's encrypted NVS (no duplicate copy in nvs.net80211) */
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL));
     ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL, NULL));
 
@@ -448,6 +473,18 @@ static void handle_cli_line(char *line)
     } else if (strncasecmp(line, "CLEAR_CONFIG", 12) == 0) {
         wifi_forget_and_setup();
         printf("OK: Network config cleared; Setup AP '%s' active.\n", BOG_AP_SSID);
+    } else if (strncasecmp(line, "CAP_BMP", 7) == 0) {
+        usb_cap_send_bmp();
+    } else if (strncasecmp(line, "CAP_JPG", 7) == 0) {
+        int q = 92;
+        if (line[7] == ' ') q = atoi(line + 8);
+        usb_cap_send_jpeg(q);
+    } else if (strncasecmp(line, "CAP_STREAM", 10) == 0) {
+        int fps = 12, q = 80, sz = 320;
+        if (line[10] == ' ') {
+            sscanf(line + 11, "%d %d %d", &fps, &q, &sz);
+        }
+        usb_cap_stream_jpeg(q, fps, sz);
     } else {
         printf("Unknown command '%s'. Type HELP for commands.\n", line);
     }
@@ -456,12 +493,22 @@ static void handle_cli_line(char *line)
 static void cli_task(void *arg)
 {
     (void)arg;
+    if (!usb_serial_jtag_is_driver_installed()) {
+        usb_serial_jtag_driver_config_t ucfg = {
+            .tx_buffer_size = 16384,
+            .rx_buffer_size = 512,
+        };
+        if (usb_serial_jtag_driver_install(&ucfg) == ESP_OK) {
+            usb_serial_jtag_vfs_use_driver();
+        }
+    }
+
     char line[256];
     int pos = 0;
     while (1) {
-        int c = fgetc(stdin);
-        if (c == EOF) {
-            vTaskDelay(pdMS_TO_TICKS(40));
+        uint8_t c = 0;
+        int r = usb_serial_jtag_read_bytes(&c, 1, pdMS_TO_TICKS(40));
+        if (r <= 0) {
             continue;
         }
         if (c == '\n' || c == '\r') {
@@ -489,7 +536,7 @@ void wifi_prov_init(void)
     } else {
         wifi_start_setup_ap();
     }
-    xTaskCreatePinnedToCore(cli_task, "bog_cli", 4096, NULL, 2, NULL, 0);
+    xTaskCreatePinnedToCore(cli_task, "bog_cli", 8192, NULL, 4, NULL, 0);
 }
 
 bool wifi_is_connected(void)

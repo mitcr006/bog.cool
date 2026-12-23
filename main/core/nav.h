@@ -14,7 +14,8 @@ typedef enum {
     APP_MODE_SETTINGS,
     APP_MODE_WIFI_SETUP,
     APP_MODE_OTA,
-    APP_MODE_AUTH
+    APP_MODE_AUTH,
+    APP_MODE_FIND
 } app_mode_t;
 
 void nav_init(void);
@@ -28,6 +29,9 @@ void nav_request_wifi_screen(bool force_setup_view);
 void nav_request_ota_screen(void);
 void nav_request_auth_screen(void);
 void nav_request_auth_dismiss(void);
+void nav_request_find_start(void);
+bool nav_is_finding(void);
+void nav_show_toast(const char *msg, float duration_s);
 
 #ifdef __cplusplus
 }

@@ -22,17 +22,21 @@ typedef enum {
     FACE_THINKING,
     FACE_CONFUSED,
     FACE_PROUD,
+    FACE_CONTENT,
     FACE_EXPR_COUNT
 } face_expr_t;
 
 typedef enum {
     FACE_GLYPH_NONE = 0,
-    FACE_GLYPH_LOW_BATTERY
+    FACE_GLYPH_LOW_BATTERY,
+    FACE_GLYPH_ZZZ
 } face_glyph_t;
 
 void face_init(void);
 void face_set_expr(face_expr_t expr, float hold_seconds);
+void face_set_resting_expr(face_expr_t expr);
 face_expr_t face_get_expr(void);
+face_expr_t face_get_resting_expr(void);
 
 /* Visual haptic-substitute micro-reaction (squash + sparkle particles) */
 void face_impulse(float squash_x, float squash_y, bool spawn_sparkles);

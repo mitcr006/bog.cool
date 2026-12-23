@@ -145,11 +145,14 @@ bool settings_tick(float dt, const bog_input_t *in)
             haptics_play(HAPTIC_CLICK);
             return true;
         }
-        /* 6 Accent swatches */
+        /* Accent swatches (6 standard + 7th Gold once unlocked) */
         if (fabsf(in->touch_y - SWATCH_Y) < 28.0f) {
-            for (int i = 0; i < BOG_ACCENT_COUNT; i++) {
-                float sx = 88.0f + (float)i * 58.0f;
-                if (hypotf(in->touch_x - sx, in->touch_y - SWATCH_Y) < 26.0f) {
+            int n_sw = storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT) ? BOG_ACCENT_COUNT : BOG_BASE_ACCENT_COUNT;
+            float step = (n_sw == 7) ? 51.0f : 58.0f;
+            float x0   = GFX_CX - (float)(n_sw - 1) * step * 0.5f;
+            for (int i = 0; i < n_sw; i++) {
+                float sx = x0 + (float)i * step;
+                if (hypotf(in->touch_x - sx, in->touch_y - SWATCH_Y) < 25.0f) {
                     s.accent_idx = (uint8_t)i;
                     s.jolt_y = 2.0f;
                     apply_live(true);
@@ -275,16 +278,22 @@ void settings_render(gfx_ctx_t *g)
     draw_slider(g, BRIGHT_Y, b_norm, "BRIGHT", s.brightness, accent);
     draw_slider(g, VOL_Y,    v_norm, "VOLUME", s.muted ? 0 : s.volume, s.muted ? gfx_hex(0x475569) : accent);
 
-    /* 6 Accent colour swatches */
-    for (int i = 0; i < BOG_ACCENT_COUNT; i++) {
-        float sx = 88.0f + (float)i * 58.0f;
-        gfx_color_t sw = gfx_hex(storage_accent_hex_for((uint8_t)i));
-        if (i == s.accent_idx) {
-            gfx_glow_circle(g, sx, SWATCH_Y, 20.0f, 30.0f, sw, 140);
-            gfx_fill_circle(g, sx, SWATCH_Y, 22.0f, gfx_hex(0xFFFFFF));
-            gfx_fill_circle(g, sx, SWATCH_Y, 17.0f, sw);
-        } else {
-            gfx_fill_circle(g, sx, SWATCH_Y, 18.0f, sw);
+    /* Accent colour swatches (6 standard + 7th Gold when unlocked) */
+    {
+        int n_sw = storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT) ? BOG_ACCENT_COUNT : BOG_BASE_ACCENT_COUNT;
+        float step = (n_sw == 7) ? 51.0f : 58.0f;
+        float x0   = GFX_CX - (float)(n_sw - 1) * step * 0.5f;
+        float r_base = (n_sw == 7) ? 16.0f : 18.0f;
+        for (int i = 0; i < n_sw; i++) {
+            float sx = x0 + (float)i * step;
+            gfx_color_t sw = gfx_hex(storage_accent_hex_for((uint8_t)i));
+            if (i == s.accent_idx) {
+                gfx_glow_circle(g, sx, SWATCH_Y, r_base + 2.0f, r_base + 11.0f, sw, 140);
+                gfx_fill_circle(g, sx, SWATCH_Y, r_base + 4.0f, gfx_hex(0xFFFFFF));
+                gfx_fill_circle(g, sx, SWATCH_Y, r_base - 1.0f, sw);
+            } else {
+                gfx_fill_circle(g, sx, SWATCH_Y, r_base, sw);
+            }
         }
     }
 

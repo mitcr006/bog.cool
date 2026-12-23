@@ -45,6 +45,7 @@ void audio_init(void);
 void audio_set_volume(int vol_0_to_100);
 void audio_set_muted(bool muted);
 bool audio_is_muted(void);
+void audio_set_find_boost(bool active);
 
 /* Trigger a synthesized SFX patch (non-blocking, thread-safe) */
 void audio_play_sfx(sfx_id_t id, float pitch_scale, float vol_scale);

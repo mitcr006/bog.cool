@@ -1,6 +1,7 @@
 #include "web/web_server.h"
 #include "web/wifi_prov.h"
 #include "web/ota_mgr.h"
+#include "web/design_io.h"
 #include "core/storage.h"
 #include "core/auth.h"
 #include "core/power.h"
@@ -10,6 +11,7 @@
 #include "fidgets/fidget_custom.h"
 #include "audio/audio_engine.h"
 #include "esp_http_server.h"
+#include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
 #include "esp_secure_boot.h"
 #include "esp_efuse.h"
@@ -21,7 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define STATE_JSON_BUF_SIZE 12288
+#define STATE_JSON_BUF_SIZE 16384
 
 static const char *TAG = "bog_web";
 static httpd_handle_t s_srv = NULL;
@@ -258,13 +260,20 @@ static esp_err_t handle_get_state(httpd_req_t *req)
 #endif
     bool authed = req_has_valid_token(req);
 
+    bool star_face_u    = storage_has_unlock(BOG_UNLOCK_STAR_FACE);
+    bool gold_bubbles_u = storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES);
+    bool gold_accent_u  = storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT);
+
     int pos = snprintf(buf, STATE_JSON_BUF_SIZE,
         "{\"device_id\":\"%s\",\"ip\":\"%s\",\"hostname\":\"%s.local\","
         "\"fw_slot\":\"%s\",\"fw_ver\":\"%s\",\"fw_built\":\"%s\","
         "\"wifi_connected\":%s,\"wifi_ssid\":\"%s\",\"ap_mode\":%s,\"ap_ssid\":\"%s\","
-        "\"battery\":%d,\"charging\":%s,"
+        "\"battery\":%d,\"charging\":%s,\"finding\":%s,"
         "\"flappy_best\":%ld,\"total_fidgets\":%lu,"
         "\"custom_count\":%d,\"custom_max\":%d,"
+        "\"unlockables\":{\"total_taps\":%lu,\"streak_days\":%lu,\"last_used_day\":%lu,"
+        "\"star_face\":%s,\"gold_bubbles\":%s,\"gold_accent\":%s,"
+        "\"taps_star_face\":%u,\"taps_gold_bubbles\":%u,\"days_gold_accent\":%u},"
         "\"security\":{\"nvs_encrypted\":%s,\"ap_wpa2\":true,\"secure_boot\":%s,\"flash_encrypted\":%s,\"authenticated\":%s},"
         "\"settings\":{\"volume\":%u,\"brightness\":%u,\"accent_idx\":%u,\"muted\":%s,\"sleep_mode\":%u,"
         "\"haptics_enabled\":%s,\"haptics_intensity\":%u},"
@@ -273,9 +282,15 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         fw_slot, fw_ver, fw_built,
         wifi_is_connected() ? "true" : "false", es_ssid,
         wifi_is_ap_mode() ? "true" : "false", BOG_AP_SSID,
-        pwr->battery_pct, pwr->charging ? "true" : "false",
+        pwr->battery_pct, pwr->plugged_charging ? "true" : "false",
+        nav_is_finding() ? "true" : "false",
         (long)cfg->flappy_best, (unsigned long)cfg->total_fidgets,
         storage_custom_count(), BOG_MAX_CUSTOM,
+        (unsigned long)cfg->total_taps, (unsigned long)cfg->streak_days, (unsigned long)cfg->last_used_day,
+        star_face_u ? "true" : "false",
+        gold_bubbles_u ? "true" : "false",
+        gold_accent_u ? "true" : "false",
+        (unsigned)BOG_TAPS_STAR_FACE, (unsigned)BOG_TAPS_GOLD_BUBBLES, (unsigned)BOG_DAYS_GOLD_ACCENT,
         nvs_enc ? "true" : "false",
         esp_secure_boot_enabled() ? "true" : "false",
         esp_efuse_is_flash_encryption_enabled() ? "true" : "false",
@@ -301,6 +316,17 @@ static esp_err_t handle_get_state(httpd_req_t *req)
                 "%s{\"id\":%u,\"name\":\"%s\",\"cat\":\"%s\",\"color\":\"#%06lx\",\"enabled\":%s,\"custom\":false}",
                 first ? "" : ",", (unsigned)id, ename, cat,
                 (unsigned long)f->accent_hex, en ? "true" : "false");
+        } else if (id == BOG_GOLD_BUBBLES_ID) {
+            const char *cat = fidget_catalogue_category_by_id(id);
+            char ename[40];
+            json_escape(ename, sizeof(ename), f->name);
+            bool locked = !gold_bubbles_u;
+            n = snprintf(buf + pos, (size_t)(STATE_JSON_BUF_SIZE - pos),
+                "%s{\"id\":%u,\"name\":\"%s\",\"cat\":\"%s\",\"color\":\"#%06lx\","
+                "\"enabled\":%s,\"custom\":false,\"unlockable\":true,\"locked\":%s,\"unlock_taps\":%u}",
+                first ? "" : ",", (unsigned)id, ename, cat,
+                (unsigned long)f->accent_hex, (en && !locked) ? "true" : "false",
+                locked ? "true" : "false", (unsigned)BOG_TAPS_GOLD_BUBBLES);
         } else {
             int slot = (int)id - BOG_BUILTIN_FIDGETS;
             const bog_custom_fidget_t *cf = &cfg->custom[slot];
@@ -546,11 +572,127 @@ static esp_err_t handle_post_launch(httpd_req_t *req)
     }
     long id = -1;
     json_get_int(body, "id", &id);
+    if (id == BOG_GOLD_BUBBLES_ID && !storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
+        httpd_resp_set_status(req, "403 Forbidden");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Locked — unlocks at 5,000 taps\"}");
+    }
     nav_request_launch((int)id);
     power_wake_now();
 
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
+static esp_err_t handle_post_find(httpd_req_t *req)
+{
+    /* Intentionally unauthenticated on LAN: if Bog is lost, the owner cannot read
+     * a PIN off its screen. Non-destructive (changes no NVS/settings/Wi-Fi). */
+    if (ota_mgr_is_active()) {
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"OTA update in progress\"}");
+    }
+
+    if (nav_is_finding()) {
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":true,\"already_finding\":true,\"duration_s\":30}");
+    }
+
+    nav_request_find_start();
+    ESP_LOGI(TAG, "Find-my-Bog triggered from Studio");
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true,\"duration_s\":30}");
+}
+
+static esp_err_t handle_get_design_export(httpd_req_t *req)
+{
+    char *buf = malloc(12288);
+    if (!buf) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OOM");
+        return ESP_FAIL;
+    }
+    int len = design_io_export_json(buf, 12288);
+    if (len < 0) {
+        free(buf);
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Export failed");
+        return ESP_FAIL;
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"bog-design.json\"");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t ret = httpd_resp_send(req, buf, len);
+    free(buf);
+    return ret;
+}
+
+static esp_err_t handle_post_design_import(httpd_req_t *req)
+{
+    if (!require_auth(req, false)) return ESP_OK;
+
+    int total = req->content_len;
+    if (total <= 0) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Empty design file\"}");
+    }
+    if (total > BOG_DESIGN_MAX_BYTES) {
+        httpd_resp_set_status(req, "413 Payload Too Large");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Design file exceeds 256 KB limit\"}");
+    }
+
+    char *buf = heap_caps_malloc((size_t)total + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) buf = malloc((size_t)total + 1);
+    if (!buf) {
+        httpd_resp_set_status(req, "500 Internal Server Error");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Out of memory\"}");
+    }
+
+    int got = 0;
+    int timeouts = 0;
+    while (got < total) {
+        int r = httpd_req_recv(req, buf + got, (size_t)(total - got));
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+            if (++timeouts > 6) {
+                free(buf);
+                httpd_resp_set_status(req, "408 Request Timeout");
+                httpd_resp_set_type(req, "application/json");
+                return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Upload timed out\"}");
+            }
+            continue;
+        }
+        if (r <= 0) {
+            free(buf);
+            httpd_resp_set_status(req, "400 Bad Request");
+            httpd_resp_set_type(req, "application/json");
+            return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Truncated upload — layout unchanged\"}");
+        }
+        got += r;
+        timeouts = 0;
+    }
+    buf[got] = '\0';
+
+    char err_msg[128] = {0};
+    int custom_cnt = 0, enabled_cnt = 0;
+    bool ok = design_io_import_json(buf, (size_t)got, err_msg, sizeof(err_msg), &custom_cnt, &enabled_cnt);
+    free(buf);
+
+    if (!ok) {
+        char eerr[200], resp[256];
+        json_escape(eerr, sizeof(eerr), err_msg[0] ? err_msg : "Invalid design file");
+        snprintf(resp, sizeof(resp), "{\"ok\":false,\"error\":\"%s\"}", eerr);
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, resp);
+    }
+
+    char resp[96];
+    snprintf(resp, sizeof(resp), "{\"ok\":true,\"custom_imported\":%d,\"enabled_count\":%d}",
+             custom_cnt, enabled_cnt);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, resp);
 }
 
 static esp_err_t handle_get_wifi_scan(httpd_req_t *req)
@@ -930,7 +1072,7 @@ void web_server_start(void)
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
-    cfg.max_uri_handlers = 24;
+    cfg.max_uri_handlers = 28;
     cfg.recv_wait_timeout = 15;
     cfg.send_wait_timeout = 15;
     cfg.lru_purge_enable = true;
@@ -949,6 +1091,9 @@ void web_server_start(void)
         { .uri = "/api/custom/delete", .method = HTTP_POST, .handler = handle_post_custom_delete },
         { .uri = "/api/settings",      .method = HTTP_POST, .handler = handle_post_settings },
         { .uri = "/api/launch",        .method = HTTP_POST, .handler = handle_post_launch },
+        { .uri = "/api/find",          .method = HTTP_POST, .handler = handle_post_find },
+        { .uri = "/api/design/export", .method = HTTP_GET,  .handler = handle_get_design_export },
+        { .uri = "/api/design/import", .method = HTTP_POST, .handler = handle_post_design_import },
         { .uri = "/api/wifi/scan",     .method = HTTP_GET,  .handler = handle_get_wifi_scan },
         { .uri = "/api/wifi/connect",  .method = HTTP_POST, .handler = handle_post_wifi_connect },
         { .uri = "/api/wifi/status",   .method = HTTP_GET,  .handler = handle_get_wifi_status },

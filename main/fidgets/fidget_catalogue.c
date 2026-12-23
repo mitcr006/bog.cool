@@ -38,6 +38,7 @@ extern const fidget_desc_t g_fidget_rain;
 extern const fidget_desc_t g_fidget_kaleidoscope;
 extern const fidget_desc_t g_fidget_fireflies;
 extern const fidget_desc_t g_fidget_simon;
+extern const fidget_desc_t g_fidget_gold_bubbles;
 
 typedef struct {
     const fidget_desc_t *desc;
@@ -92,8 +93,11 @@ const fidget_desc_t *fidget_catalogue_get_by_id(int id)
     if (id >= 0 && id < BOG_BUILTIN_FIDGETS) {
         return s_catalogue[id].desc;
     }
-    if (id >= BOG_BUILTIN_FIDGETS && id < BOG_MAX_FIDGETS) {
+    if (id >= BOG_BUILTIN_FIDGETS && id < BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM) {
         return fidget_custom_get_desc(id - BOG_BUILTIN_FIDGETS);
+    }
+    if (id == BOG_GOLD_BUBBLES_ID) {
+        return &g_fidget_gold_bubbles;
     }
     return NULL;
 }
@@ -103,8 +107,11 @@ const char *fidget_catalogue_category_by_id(int id)
     if (id >= 0 && id < BOG_BUILTIN_FIDGETS) {
         return s_catalogue[id].category;
     }
-    if (id >= BOG_BUILTIN_FIDGETS && id < BOG_MAX_FIDGETS) {
+    if (id >= BOG_BUILTIN_FIDGETS && id < BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM) {
         return "Custom";
+    }
+    if (id == BOG_GOLD_BUBBLES_ID) {
+        return "Tactile";
     }
     return "";
 }
@@ -113,9 +120,11 @@ void fidget_catalogue_rebuild_active(void)
 {
     fidget_custom_sync_descs();
     const bog_config_t *cfg = storage_get();
+    bool gold_ok = storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES);
     int cnt = 0;
     for (int i = 0; i < BOG_MAX_FIDGETS; i++) {
         uint8_t id = cfg->fidget_order[i];
+        if (id == BOG_GOLD_BUBBLES_ID && !gold_ok) continue;
         if (id < BOG_MAX_FIDGETS &&
             (cfg->fidget_enabled_mask & (1ULL << id)) != 0 &&
             fidget_catalogue_get_by_id(id) != NULL) {
