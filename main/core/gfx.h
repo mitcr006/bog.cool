@@ -95,6 +95,7 @@ void gfx_draw_battery_low(gfx_ctx_t *g, float cx, float cy, int pct, gfx_color_t
 
 /* Minimal 5x7 vector-block text (used sparingly for debug/minimal badges) */
 void gfx_draw_text(gfx_ctx_t *g, int x, int y, const char *txt, int scale, gfx_color_t color);
+void gfx_draw_text_a(gfx_ctx_t *g, int x, int y, const char *txt, int scale, gfx_color_t color, uint8_t alpha);
 
 #ifdef __cplusplus
 }

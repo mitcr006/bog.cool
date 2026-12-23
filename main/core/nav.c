@@ -6,6 +6,7 @@
 #include "core/auth.h"
 #include "core/wifi_screen.h"
 #include "core/bogpass.h"
+#include "core/bubble_grid.h"
 #include "web/wifi_prov.h"
 #include "web/ota_mgr.h"
 #include "face/face_engine.h"
@@ -17,6 +18,7 @@
 
 static struct {
     app_mode_t mode;
+    app_mode_t grid_return_mode;
     int active_slot;         /* index into active enabled list (0 .. active_count-1) */
     int current_id;          /* canonical fidget ID currently running (-1 if none) */
     int cycle_last_id;       /* remembered canonical ID in favourites cycle (-1 on boot) */
@@ -44,6 +46,7 @@ static volatile bool s_req_ota_screen = false;
 static volatile bool s_req_auth_screen = false;
 static volatile bool s_req_auth_dismiss = false;
 static volatile bool s_req_find = false;
+static volatile bool s_req_grid = false;
 
 void nav_request_ota_screen(void)
 {
@@ -81,6 +84,11 @@ void nav_request_find_start(void)
 {
     s_req_find = true;
     power_set_find_active(true);
+}
+
+void nav_request_grid_open(void)
+{
+    s_req_grid = true;
 }
 
 bool nav_is_finding(void)
@@ -309,7 +317,9 @@ void nav_tick(float dt, const bog_input_t *in)
     if (s_req_reload) {
         s_req_reload = false;
         fidget_catalogue_rebuild_active();
-        if (s_nav.mode == APP_MODE_FIDGET && s_nav.current_id >= 0) {
+        if (s_nav.mode == APP_MODE_GRID) {
+            bubble_grid_invalidate();
+        } else if (s_nav.mode == APP_MODE_FIDGET && s_nav.current_id >= 0) {
             int slot = fidget_catalogue_find_active_slot(s_nav.current_id);
             if (slot >= 0) {
                 s_nav.active_slot = slot;
@@ -327,6 +337,7 @@ void nav_tick(float dt, const bog_input_t *in)
 
     if (s_req_launch) {
         s_req_launch = false;
+        if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
         int id = s_req_launch_id;
         if (id < 0) {
             return_to_face(false);
@@ -340,6 +351,8 @@ void nav_tick(float dt, const bog_input_t *in)
         s_req_ota_screen = false;
         s_req_auth_screen = false;
         s_req_find = false;
+        s_req_grid = false;
+        if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
         if (s_nav.mode == APP_MODE_FIND) {
             power_set_find_active(false);
             audio_set_find_boost(false);
@@ -352,6 +365,7 @@ void nav_tick(float dt, const bog_input_t *in)
 
     if (s_req_find && s_nav.mode != APP_MODE_OTA) {
         s_req_find = false;
+        if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
         destroy_current_fidget();
         s_nav.mode = APP_MODE_FIND;
         s_nav.find_elapsed = 0.0f;
@@ -367,6 +381,7 @@ void nav_tick(float dt, const bog_input_t *in)
 
     if (s_req_auth_screen && s_nav.mode != APP_MODE_OTA) {
         s_req_auth_screen = false;
+        if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
         destroy_current_fidget();
         s_nav.mode = APP_MODE_AUTH;
         s_nav.indicator_timer = 0.0f;
@@ -384,6 +399,7 @@ void nav_tick(float dt, const bog_input_t *in)
     if (s_req_wifi_screen) {
         bool force = s_req_wifi_force;
         s_req_wifi_screen = false;
+        if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
         destroy_current_fidget();
         wifi_screen_enter(force);
         s_nav.mode = APP_MODE_WIFI_SETUP;
@@ -418,6 +434,8 @@ void nav_tick(float dt, const bog_input_t *in)
 
     /* Critical <= 2% clean goodbye shutdown sequence */
     if (pwr->crit_shutdown_active) {
+        s_req_grid = false;
+        if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
         if (s_nav.mode == APP_MODE_FIND) {
             power_set_find_active(false);
             audio_set_find_boost(false);
@@ -545,6 +563,45 @@ void nav_tick(float dt, const bog_input_t *in)
 
     /* BOOT button control (ignored while Wi-Fi provisioning AP is active, OTA is running, or <=2% goodnight) */
     bool boot_ignored = wifi_is_ap_mode() || ota_mgr_is_active();
+
+    if (s_req_grid) {
+        s_req_grid = false;
+        if (!boot_ignored && s_nav.mode != APP_MODE_GRID) {
+            s_nav.grid_return_mode = s_nav.mode;
+            destroy_current_fidget();
+            bubble_grid_open(false);
+            s_nav.mode = APP_MODE_GRID;
+            s_nav.indicator_timer = 0.0f;
+            s_nav.trans_offset_x = 0.0f;
+            return;
+        }
+    }
+
+    /* When inside the Bubble Grid, let the grid handle BOOT short-press / touch directly */
+    if (s_nav.mode == APP_MODE_GRID) {
+        if (!boot_ignored && storage_get()->button_control && in->boot_down_edge) {
+            haptics_play(HAPTIC_TICK);
+        }
+        int launch_id = -1;
+        grid_action_t act = bubble_grid_tick(dt, in, &launch_id);
+        if (act == GRID_ACT_CLOSE_FACE) {
+            return_to_face(false);
+        } else if (act == GRID_ACT_CLOSE_PREV) {
+            if (s_nav.grid_return_mode == APP_MODE_SETTINGS) {
+                settings_enter();
+                s_nav.mode = APP_MODE_SETTINGS;
+            } else {
+                return_to_face(false);
+            }
+        } else if (act == GRID_ACT_OPEN_SETTINGS) {
+            settings_enter();
+            s_nav.mode = APP_MODE_SETTINGS;
+        } else if (act == GRID_ACT_LAUNCH_FIDGET && launch_id >= 0) {
+            enter_fidget_by_id_ex(launch_id, 0, false);
+        }
+        return;
+    }
+
     if (!boot_ignored) {
         if (storage_get()->button_control) {
             if (in->boot_down_edge) {
@@ -555,7 +612,12 @@ void nav_tick(float dt, const bog_input_t *in)
             if (in->boot_long_press) {
                 s_nav.wrap_tick2_timer = 0.0f;
                 if (s_nav.mode == APP_MODE_FACE) {
-                    face_poke();
+                    /* V2 Bubble Grid: BOOT long-press on Face opens the honeycomb grid */
+                    s_nav.grid_return_mode = APP_MODE_FACE;
+                    bubble_grid_open(false);
+                    s_nav.mode = APP_MODE_GRID;
+                    s_nav.indicator_timer = 0.0f;
+                    s_nav.trans_offset_x = 0.0f;
                 } else {
                     if (s_nav.mode == APP_MODE_AUTH) {
                         auth_cancel_challenge();
@@ -584,15 +646,37 @@ void nav_tick(float dt, const bog_input_t *in)
         }
     }
 
-    /* Power key short press toggles Settings from Face or Fidgets */
-    if (in->power_key_press && (s_nav.mode == APP_MODE_FACE || s_nav.mode == APP_MODE_FIDGET)) {
-        destroy_current_fidget();
-        settings_enter();
-        s_nav.mode = APP_MODE_SETTINGS;
-        return;
+    /* Top (PMIC power) key short press:
+     *   - inside a fidget -> return home to Face
+     *   - on Face -> open Honeycomb Bubble Grid
+     * (Settings remains accessible via the Settings bubble in the grid or swipe-down on Face;
+     *  long-press power-off stays untouched in AXP2101 hardware.) */
+    if (!boot_ignored && in->power_key_press) {
+        if (s_nav.mode == APP_MODE_FIDGET) {
+            return_to_face_ex(true, true);
+            return;
+        }
+        if (s_nav.mode == APP_MODE_FACE) {
+            s_nav.grid_return_mode = APP_MODE_FACE;
+            bubble_grid_open(false);
+            s_nav.mode = APP_MODE_GRID;
+            s_nav.indicator_timer = 0.0f;
+            s_nav.trans_offset_x = 0.0f;
+            return;
+        }
     }
 
     if (s_nav.mode == APP_MODE_FACE) {
+        /* Touch-and-hold on Face (>= 500 ms with < 10 px movement) -> Bubble Grid */
+        if (!boot_ignored && in->touch_down && in->touch_hold_s >= 0.50f && in->touch_max_dist < 10.0f) {
+            s_nav.grid_return_mode = APP_MODE_FACE;
+            bubble_grid_open(true);
+            s_nav.mode = APP_MODE_GRID;
+            s_nav.indicator_timer = 0.0f;
+            s_nav.trans_offset_x = 0.0f;
+            return;
+        }
+
         /* Pull down from top -> Settings menu */
         if (in->swipe_down) {
             settings_enter();
@@ -776,11 +860,13 @@ void nav_render(gfx_ctx_t *g)
         auth_screen_render(g);
     } else if (s_nav.mode == APP_MODE_FIND) {
         render_find_screen(g);
+    } else if (s_nav.mode == APP_MODE_GRID) {
+        bubble_grid_render(g);
     }
 
     g->offset_x = 0;
     g->offset_y = 0;
-    if (s_nav.mode != APP_MODE_FIND) {
+    if (s_nav.mode != APP_MODE_FIND && s_nav.mode != APP_MODE_GRID) {
         render_indicator_dots(g);
     }
     render_toast_banner(g);

@@ -21,6 +21,7 @@ typedef struct {
     float touch_vx;
     float touch_vy;
     float touch_hold_s;
+    float touch_max_dist;    /* peak px distance from touch_start during current press */
 
     bool tap;
     bool double_tap;

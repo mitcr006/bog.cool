@@ -487,6 +487,10 @@ static void handle_cli_line(char *line)
             sscanf(line + 11, "%d %d %d", &fps, &q, &sz);
         }
         usb_cap_stream_jpeg(q, fps, sz);
+    } else if (strcasecmp(line, "GRID_OPEN") == 0) {
+        nav_request_grid_open();
+        power_wake_now();
+        printf("OK: GRID_OPEN\n");
     } else if (strcasecmp(line, "BP_STATUS") == 0) {
         bogpass_status_t st;
         bogpass_get_status(&st);

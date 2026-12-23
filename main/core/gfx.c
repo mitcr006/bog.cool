@@ -570,9 +570,9 @@ static const uint8_t s_font5x7[][5] = {
     ['Z' - 32] = {0x61,0x51,0x49,0x45,0x43},
 };
 
-void gfx_draw_text(gfx_ctx_t *g, int x, int y, const char *txt, int scale, gfx_color_t color)
+void gfx_draw_text_a(gfx_ctx_t *g, int x, int y, const char *txt, int scale, gfx_color_t color, uint8_t alpha)
 {
-    if (!txt || scale < 1) return;
+    if (!txt || scale < 1 || alpha <= 3) return;
     int cx = x;
     while (*txt) {
         char ch = *txt++;
@@ -583,11 +583,20 @@ void gfx_draw_text(gfx_ctx_t *g, int x, int y, const char *txt, int scale, gfx_c
                 uint8_t bits = col[i];
                 for (int r = 0; r < 7; r++) {
                     if (bits & (1 << r)) {
-                        gfx_fill_rect(g, cx + i * scale, y + r * scale, scale, scale, color);
+                        if (alpha >= 252) {
+                            gfx_fill_rect(g, cx + i * scale, y + r * scale, scale, scale, color);
+                        } else {
+                            gfx_fill_rect_a(g, cx + i * scale, y + r * scale, scale, scale, color, alpha);
+                        }
                     }
                 }
             }
         }
         cx += 6 * scale;
     }
+}
+
+void gfx_draw_text(gfx_ctx_t *g, int x, int y, const char *txt, int scale, gfx_color_t color)
+{
+    gfx_draw_text_a(g, x, y, txt, scale, color, 255);
 }

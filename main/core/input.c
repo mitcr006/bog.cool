@@ -26,6 +26,7 @@ static bool s_prev_down = false;
 static float s_prev_x = GFX_CX, s_prev_y = GFX_CY;
 static float s_start_x = GFX_CX, s_start_y = GFX_CY;
 static float s_hold_s = 0.0f;
+static float s_max_dist = 0.0f;
 static float s_vx = 0.0f, s_vy = 0.0f;
 static float s_last_tap_age = 10.0f;
 static float s_last_tap_x = 0.0f, s_last_tap_y = 0.0f;
@@ -135,6 +136,7 @@ void input_poll(float dt, bog_input_t *out)
         s_prev_x  = tx;
         s_prev_y  = ty;
         s_hold_s  = 0.0f;
+        s_max_dist = 0.0f;
         s_vx = 0.0f;
         s_vy = 0.0f;
         out->any_activity = true;
@@ -148,6 +150,8 @@ void input_poll(float dt, bog_input_t *out)
         s_prev_x = tx;
         s_prev_y = ty;
         s_hold_s += dt;
+        float dist_start = hypotf(tx - s_start_x, ty - s_start_y);
+        if (dist_start > s_max_dist) s_max_dist = dist_start;
         out->any_activity = true;
     } else if (out->touch_just_released) {
         float total_dx = s_prev_x - s_start_x;
@@ -187,6 +191,7 @@ void input_poll(float dt, bog_input_t *out)
     out->touch_vx = s_vx;
     out->touch_vy = s_vy;
     out->touch_hold_s = s_hold_s;
+    out->touch_max_dist = s_max_dist;
     s_prev_down = down;
 
     /* 2. Process QMI8658 IMU sample */
