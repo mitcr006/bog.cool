@@ -5,6 +5,8 @@
 #include "core/settings.h"
 #include "core/auth.h"
 #include "core/wifi_screen.h"
+#include "core/bogpass.h"
+#include "web/wifi_prov.h"
 #include "web/ota_mgr.h"
 #include "face/face_engine.h"
 #include "fidgets/fidget_catalogue.h"
@@ -17,9 +19,11 @@ static struct {
     app_mode_t mode;
     int active_slot;         /* index into active enabled list (0 .. active_count-1) */
     int current_id;          /* canonical fidget ID currently running (-1 if none) */
+    int cycle_last_id;       /* remembered canonical ID in favourites cycle (-1 on boot) */
     bool fidget_active;
     float indicator_timer;
     float trans_offset_x;
+    float wrap_tick2_timer;  /* non-blocking 90 ms delay for wrap-around 2nd HAPTIC_TICK */
 
     /* Find-my-Bog state */
     float find_elapsed;
@@ -111,6 +115,7 @@ static void stop_find_mode(bool touched)
 
 static void destroy_current_fidget(void)
 {
+    s_nav.wrap_tick2_timer = 0.0f;
     haptics_stop();
     if (s_nav.fidget_active && s_nav.current_id >= 0) {
         const fidget_desc_t *old = fidget_catalogue_get_by_id(s_nav.current_id);
@@ -120,7 +125,7 @@ static void destroy_current_fidget(void)
     s_nav.current_id = -1;
 }
 
-static void enter_fidget_by_id(int canonical_id, int dir)
+static void enter_fidget_by_id_ex(int canonical_id, int dir, bool play_default_fx)
 {
     if (canonical_id == BOG_GOLD_BUBBLES_ID && !storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
         return;
@@ -134,6 +139,9 @@ static void enter_fidget_by_id(int canonical_id, int dir)
     s_nav.current_id = canonical_id;
     int slot = fidget_catalogue_find_active_slot(canonical_id);
     if (slot >= 0) s_nav.active_slot = slot;
+    if (fidget_catalogue_find_cycle_slot(canonical_id) >= 0) {
+        s_nav.cycle_last_id = canonical_id;
+    }
 
     if (f->create) f->create();
     s_nav.fidget_active = true;
@@ -142,8 +150,16 @@ static void enter_fidget_by_id(int canonical_id, int dir)
 
     storage_set_last_fidget(canonical_id);
     storage_inc_total_fidgets();
-    audio_play_sfx(SFX_CLICK, 1.0f + (float)(canonical_id % 12) * 0.025f, 0.70f);
-    haptics_play(HAPTIC_TICK);
+    storage_record_fidget_play(canonical_id);
+    if (play_default_fx) {
+        audio_play_sfx(SFX_CLICK, 1.0f + (float)(canonical_id % 12) * 0.025f, 0.70f);
+        haptics_play(HAPTIC_TICK);
+    }
+}
+
+static void enter_fidget_by_id(int canonical_id, int dir)
+{
+    enter_fidget_by_id_ex(canonical_id, dir, true);
 }
 
 static void enter_active_slot(int slot, int dir)
@@ -164,7 +180,7 @@ static void enter_active_slot(int slot, int dir)
     enter_fidget_by_id(id, dir);
 }
 
-static void return_to_face(bool check_milestone)
+static void return_to_face_ex(bool check_milestone, bool via_long_press)
 {
     storage_flush_stats();
     destroy_current_fidget();
@@ -173,7 +189,12 @@ static void return_to_face(bool check_milestone)
     s_nav.trans_offset_x = 0.0f;
 
     uint32_t tot = storage_get()->total_fidgets;
-    if (check_milestone && tot > 0 && (tot % 25 == 0)) {
+    if (via_long_press) {
+        face_set_expr(FACE_HAPPY, 0.9f);
+        face_impulse(1.06f, 0.95f, false);
+        haptics_play(HAPTIC_SUCCESS);
+        audio_play_sfx(SFX_POP, 1.0f, 0.42f);
+    } else if (check_milestone && tot > 0 && (tot % 25 == 0)) {
         face_set_expr(FACE_PROUD, 2.2f);
         face_impulse(1.10f, 0.92f, true);
         audio_play_sfx(SFX_SUCCESS, 1.0f, 0.85f);
@@ -183,12 +204,77 @@ static void return_to_face(bool check_milestone)
     }
 }
 
+static void return_to_face(bool check_milestone)
+{
+    return_to_face_ex(check_milestone, false);
+}
+
+static void boot_cycle_step(int delta)
+{
+    int cyc_n = fidget_catalogue_cycle_count();
+    if (cyc_n <= 0) return;
+
+    if (s_nav.mode == APP_MODE_AUTH) {
+        auth_cancel_challenge();
+    }
+
+    int target_idx = 0;
+    bool wrapped = false;
+
+    if (s_nav.mode == APP_MODE_FACE) {
+        /* From the face: single enters first favourite, double enters last favourite */
+        target_idx = (delta > 0) ? 0 : (cyc_n - 1);
+        wrapped = false;
+    } else {
+        int cur_cpos = (s_nav.mode == APP_MODE_FIDGET && s_nav.current_id >= 0)
+                           ? fidget_catalogue_find_cycle_slot(s_nav.current_id)
+                           : -1;
+        if (cur_cpos < 0 && s_nav.cycle_last_id >= 0) {
+            cur_cpos = fidget_catalogue_find_cycle_slot(s_nav.cycle_last_id);
+        }
+
+        if (cur_cpos < 0) {
+            target_idx = (delta > 0) ? 0 : (cyc_n - 1);
+            wrapped = false;
+        } else if (delta > 0) {
+            target_idx = cur_cpos + 1;
+            if (target_idx >= cyc_n) {
+                target_idx = 0;
+                wrapped = true;
+            }
+        } else {
+            target_idx = cur_cpos - 1;
+            if (target_idx < 0) {
+                target_idx = cyc_n - 1;
+                wrapped = true;
+            }
+        }
+    }
+
+    int next_id = fidget_catalogue_cycle_id(target_idx);
+    if (next_id < 0) return;
+
+    s_nav.cycle_last_id = next_id;
+    enter_fidget_by_id_ex(next_id, (delta > 0) ? 1 : -1, false);
+
+    if (wrapped) {
+        haptics_play(HAPTIC_TICK);
+        s_nav.wrap_tick2_timer = 0.090f;
+    } else {
+        s_nav.wrap_tick2_timer = 0.0f;
+        haptics_play(HAPTIC_CLICK);
+    }
+    /* Soft UI click when unmuted (quieter than fidget SFX) */
+    audio_play_sfx(SFX_CLICK, wrapped ? 1.25f : 1.05f, 0.35f);
+}
+
 void nav_init(void)
 {
     memset(&s_nav, 0, sizeof(s_nav));
     fidget_catalogue_rebuild_active();
     s_nav.mode = APP_MODE_FACE;
     s_nav.current_id = -1;
+    s_nav.cycle_last_id = -1;
     int saved_slot = fidget_catalogue_find_active_slot(storage_get()->last_fidget);
     s_nav.active_slot = (saved_slot >= 0) ? saved_slot : 0;
 }
@@ -308,11 +394,20 @@ void nav_tick(float dt, const bog_input_t *in)
     const bog_power_status_t *pwr = power_get_status();
 
     /* Lock navigation during active OTA flash so updates can never be interrupted */
-    if (s_nav.mode == APP_MODE_OTA) {
-        if (!ota_mgr_is_active() && (in->tap || in->boot_short_press || in->power_key_press)) {
+    if (s_nav.mode == APP_MODE_OTA || ota_mgr_is_active()) {
+        if (!ota_mgr_is_active() && in->tap) {
             return_to_face(false);
         }
         return;
+    }
+
+    /* Non-blocking wrap-around second haptic TICK (90 ms after first) */
+    if (s_nav.wrap_tick2_timer > 0.0f) {
+        s_nav.wrap_tick2_timer -= dt;
+        if (s_nav.wrap_tick2_timer <= 0.0f) {
+            s_nav.wrap_tick2_timer = 0.0f;
+            haptics_play(HAPTIC_TICK);
+        }
     }
 
     /* Toast countdown */
@@ -339,10 +434,13 @@ void nav_tick(float dt, const bog_input_t *in)
         return;
     }
 
-    /* Find-my-Bog active mode: loud chirp + full-bright surprised flash + haptics, stop on touch or 30s */
+    /* Find-my-Bog active mode: loud chirp + full-bright surprised flash + haptics, stop on touch/button or 30s */
     if (s_nav.mode == APP_MODE_FIND) {
         if (in->touch_down || in->touch_just_pressed || in->tap ||
-            in->boot_short_press || in->power_key_press) {
+            in->boot_down_edge || in->boot_short_press || in->power_key_press) {
+            if (in->boot_down_edge || in->boot_short_press) {
+                input_suppress_boot_press();
+            }
             stop_find_mode(true);
             return;
         }
@@ -374,15 +472,45 @@ void nav_tick(float dt, const bog_input_t *in)
         return;
     }
 
-    /* Power / sleep / battery -> Face resting personality */
+    /* Power / sleep / battery -> Face resting personality
+     * Note: If the screen sleeps while a fidget is active, keep the fidget loaded so eyes-free
+     * button presses resume the cycle right from that position.
+     * Exception: if a BogPass meeting happened while asleep, reveal it first on wake! */
     if (pwr->just_woke) {
-        if (s_nav.mode != APP_MODE_FACE) return_to_face(false);
-        face_trigger_wake_sequence();
+        char peer_nick[13] = {0};
+        if (bogpass_consume_sleep_reveal(peer_nick, sizeof(peer_nick))) {
+            destroy_current_fidget();
+            s_nav.mode = APP_MODE_FACE;
+            s_nav.indicator_timer = 0.0f;
+            s_nav.trans_offset_x = 0.0f;
+            face_trigger_bogpass_wake();
+            haptics_play(HAPTIC_HEARTBEAT);
+        } else if (s_nav.mode == APP_MODE_FACE) {
+            face_trigger_wake_sequence();
+        }
+    }
+
+    /* Awake BogPass meeting reveal (surprised -> delighted + soft 2-note chirp + SUCCESS) */
+    if (pwr->sleep_state != PWR_DISPLAY_OFF &&
+        (s_nav.mode == APP_MODE_FACE || s_nav.mode == APP_MODE_FIDGET)) {
+        char peer_nick[13] = {0};
+        if (bogpass_consume_awake_reveal(peer_nick, sizeof(peer_nick))) {
+            if (s_nav.mode != APP_MODE_FACE) {
+                destroy_current_fidget();
+                s_nav.mode = APP_MODE_FACE;
+                s_nav.indicator_timer = 0.0f;
+                s_nav.trans_offset_x = 0.0f;
+            }
+            face_trigger_bogpass_awake();
+            audio_play_sfx(SFX_SUCCESS, 1.08f, 0.58f);
+            haptics_play(HAPTIC_SUCCESS);
+        }
     }
     if (pwr->sleep_state == PWR_DIM_SLEEPY) {
-        if (s_nav.mode != APP_MODE_FACE) return_to_face(false);
-        face_set_sleepy_mode(true);
-        face_set_resting_expr(FACE_SLEEPY);
+        if (s_nav.mode == APP_MODE_FACE) {
+            face_set_sleepy_mode(true);
+            face_set_resting_expr(FACE_SLEEPY);
+        }
     } else if (pwr->sleep_state == PWR_ACTIVE) {
         face_set_sleepy_mode(false);
         if (pwr->plugged_charging) {
@@ -415,14 +543,44 @@ void nav_tick(float dt, const bog_input_t *in)
     if (fabsf(s_nav.trans_offset_x) < 0.8f) s_nav.trans_offset_x = 0.0f;
     if (s_nav.indicator_timer > 0.0f) s_nav.indicator_timer -= dt;
 
-    /* Global BOOT short press -> Home (Face) */
-    if (in->boot_short_press) {
-        if (s_nav.mode == APP_MODE_AUTH) {
-            auth_cancel_challenge();
-        }
-        if (s_nav.mode != APP_MODE_FACE) {
-            return_to_face(s_nav.mode == APP_MODE_FIDGET);
-            return;
+    /* BOOT button control (ignored while Wi-Fi provisioning AP is active, OTA is running, or <=2% goodnight) */
+    bool boot_ignored = wifi_is_ap_mode() || ota_mgr_is_active();
+    if (!boot_ignored) {
+        if (storage_get()->button_control) {
+            if (in->boot_down_edge) {
+                /* Instant haptic acknowledgement on every press-down */
+                s_nav.wrap_tick2_timer = 0.0f;
+                haptics_play(HAPTIC_TICK);
+            }
+            if (in->boot_long_press) {
+                s_nav.wrap_tick2_timer = 0.0f;
+                if (s_nav.mode == APP_MODE_FACE) {
+                    face_poke();
+                } else {
+                    if (s_nav.mode == APP_MODE_AUTH) {
+                        auth_cancel_challenge();
+                    }
+                    return_to_face_ex(s_nav.mode == APP_MODE_FIDGET, true);
+                }
+                return;
+            }
+            if (in->boot_double_press) {
+                boot_cycle_step(-1);
+                return;
+            }
+            if (in->boot_single_press) {
+                boot_cycle_step(+1);
+                return;
+            }
+        } else if (in->boot_short_press) {
+            /* Legacy mode (Button control = Off): short press returns to Face */
+            if (s_nav.mode == APP_MODE_AUTH) {
+                auth_cancel_challenge();
+            }
+            if (s_nav.mode != APP_MODE_FACE) {
+                return_to_face(s_nav.mode == APP_MODE_FIDGET);
+                return;
+            }
         }
     }
 

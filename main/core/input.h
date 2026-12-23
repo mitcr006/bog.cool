@@ -41,7 +41,11 @@ typedef struct {
     bool face_down;
     bool pickup_motion;
 
-    bool boot_short_press;
+    bool boot_down_edge;     /* debounced press-down edge (instant haptic ack) */
+    bool boot_short_press;   /* legacy short release (< 600 ms) */
+    bool boot_single_press;  /* single press resolved (no 2nd press within 350 ms) */
+    bool boot_double_press;  /* two presses within 350 ms */
+    bool boot_long_press;    /* held >= 600 ms (fires at 600 ms, not on release) */
     bool power_key_press;
 
     bool any_activity;
@@ -49,6 +53,7 @@ typedef struct {
 
 void input_init(void);
 void input_poll(float dt, bog_input_t *out);
+void input_suppress_boot_press(void);
 
 #ifdef __cplusplus
 }

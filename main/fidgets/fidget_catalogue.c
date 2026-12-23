@@ -82,6 +82,8 @@ static const cat_entry_t s_catalogue[] = {
 
 static uint8_t s_active_ids[BOG_MAX_FIDGETS];
 static int s_active_count = 0;
+static uint8_t s_cycle_ids[BOG_MAX_FIDGETS];
+static int s_cycle_count = 0;
 
 int fidget_catalogue_total_count(void)
 {
@@ -132,6 +134,24 @@ void fidget_catalogue_rebuild_active(void)
         }
     }
     s_active_count = cnt;
+
+    /* Build button-control favourites cycle: starred enabled fidgets in Studio order (capped at 12),
+     * falling back to ALL enabled fidgets when no enabled favourites are starred. */
+    int fav_cnt = 0;
+    for (int i = 0; i < s_active_count && fav_cnt < BOG_MAX_FAVOURITES; i++) {
+        uint8_t id = s_active_ids[i];
+        if ((cfg->fidget_fav_mask & (1ULL << id)) != 0) {
+            s_cycle_ids[fav_cnt++] = id;
+        }
+    }
+    if (fav_cnt > 0) {
+        s_cycle_count = fav_cnt;
+    } else {
+        for (int i = 0; i < s_active_count; i++) {
+            s_cycle_ids[i] = s_active_ids[i];
+        }
+        s_cycle_count = s_active_count;
+    }
 }
 
 int fidget_catalogue_active_count(void)
@@ -155,6 +175,25 @@ int fidget_catalogue_find_active_slot(int canonical_id)
 {
     for (int i = 0; i < s_active_count; i++) {
         if ((int)s_active_ids[i] == canonical_id) return i;
+    }
+    return -1;
+}
+
+int fidget_catalogue_cycle_count(void)
+{
+    return s_cycle_count;
+}
+
+int fidget_catalogue_cycle_id(int cycle_idx)
+{
+    if (cycle_idx < 0 || cycle_idx >= s_cycle_count) return -1;
+    return (int)s_cycle_ids[cycle_idx];
+}
+
+int fidget_catalogue_find_cycle_slot(int canonical_id)
+{
+    for (int i = 0; i < s_cycle_count; i++) {
+        if ((int)s_cycle_ids[i] == canonical_id) return i;
     }
     return -1;
 }

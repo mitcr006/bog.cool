@@ -63,7 +63,7 @@ h1.wordmark .wm-sub{
 }
 .home-btn:active{transform:translateY(2px);box-shadow:none}
 .tabs{
-  display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;
   background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:5px;margin-bottom:14px;
 }
 .tab{
@@ -231,6 +231,8 @@ details.tune[open] summary{color:var(--text);margin-bottom:10px}
 }
 .ic-btn.play{color:var(--accent-deep);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
 .ic-btn.del{color:var(--danger-deep);border-color:color-mix(in srgb,var(--danger) 50%,transparent)}
+.ic-btn.star{color:var(--muted);font-size:15px}
+.ic-btn.star.on{background:#FFD166;color:#111111;border-color:#B07C10;box-shadow:0 2px 0 rgba(17,17,17,.22)}
 .ic-btn:active{transform:scale(.92)}
 .switch{position:relative;width:44px;height:26px;flex-shrink:0;cursor:pointer}
 .switch input{opacity:0;width:0;height:0}
@@ -414,6 +416,32 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
 }
 .find-btn:active{transform:translateY(2px);box-shadow:none}
 .find-btn:disabled{opacity:.6;cursor:wait}
+/* Bog Passport */
+.bp-hero{
+  background:radial-gradient(circle at top right,color-mix(in srgb,var(--accent) 18%,transparent),transparent 62%),var(--card);
+  border:2px solid var(--ink);border-radius:22px;padding:16px;margin-bottom:12px;
+  box-shadow:0 4px 0 rgba(17,17,17,.9);
+}
+.bp-count{font-size:20px;font-weight:800;letter-spacing:-.2px;color:var(--ink)}
+.bp-record{font-size:12.5px;font-weight:700;color:var(--accent-deep);margin-top:4px}
+.bp-list{display:flex;flex-direction:column;gap:8px}
+.bp-stamp{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--card);border:2px solid var(--line);border-radius:18px;padding:12px 13px;
+}
+.bp-info{flex:1;min-width:0}
+.bp-name-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.bp-name{font-weight:800;font-size:15px;color:var(--ink);word-break:break-word}
+.bp-badge{
+  font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;
+  background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent-deep);
+  border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);
+}
+.bp-meta{font-size:12px;color:var(--muted);margin-top:3px;font-weight:600}
+.bp-nick-row{display:flex;gap:8px;align-items:center;margin-top:6px}
+.bp-nick-row .wifi-inp{flex:1}
+.bp-hint{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4;font-weight:600}
+.bp-err{font-size:12px;color:var(--danger-deep);font-weight:700;margin-top:5px;min-height:16px}
 </style>
 </head>
 <body>
@@ -431,6 +459,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
 
   <div class="tabs">
     <button class="tab active" id="tabF" onclick="switchTab('f')">Fidgets</button>
+    <button class="tab" id="tabP" onclick="switchTab('p')">Passport</button>
     <button class="tab" id="tabD" onclick="switchTab('d')">Device</button>
   </div>
 
@@ -560,10 +589,19 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
     <div class="list" id="fidgetList"></div>
   </div>
 
+  <div class="panel" id="panelP">
+    <div class="bp-hero">
+      <div class="bp-count" id="bpCountTxt">Bog has met 0 Bogs.</div>
+      <div class="bp-record" id="bpRecordTxt"></div>
+      <div class="bp-hint" id="bpStatusNote">Pass near another Bog in the wild and they'll quietly swap stamps over Bluetooth LE — no phones or accounts needed.</div>
+    </div>
+    <div class="bp-list" id="bpList"></div>
+  </div>
+
   <div class="panel" id="panelD">
     <div class="card">
       <h2>Find My Bog</h2>
-      <p class="wifi-sub" style="margin-bottom:10px">Lost Bog in a sofa gap or coat pocket? Trigger a loud chirp, full-brightness flash &amp; haptic pulse for up to 30 seconds. Stops instantly on any touch.</p>
+      <p class="wifi-sub" style="margin-bottom:10px">Lost Bog in a sofa gap or coat pocket? Trigger a loud chirp, full-brightness flash &amp; haptic pulse for up to 30 seconds. Stops instantly on any touch or button press.</p>
       <button type="button" class="find-btn" id="findBogBtn" onclick="triggerFindBog()">Find My Bog</button>
       <div class="ota-msg" id="findMsg"></div>
     </div>
@@ -591,6 +629,31 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
       </div>
       <div class="row"><span>Intensity</span><span id="hapVal">80%</span></div>
       <input type="range" id="hapRng" min="0" max="100" style="margin-bottom:4px" oninput="onPrefInput()" onchange="savePrefs()">
+    </div>
+    <div class="card">
+      <h2>Button Control</h2>
+      <div class="row" style="margin-bottom:6px">
+        <span>Button control</span>
+        <label class="switch"><input type="checkbox" id="btnCtrlChk" onchange="savePrefs()"><span class="track"></span></label>
+      </div>
+      <div class="swatch-note" style="margin-top:0">Single press: next favourite · Double press: previous · Long press: home to face (poke on face). Off = legacy short press returns to face.</div>
+    </div>
+    <div class="card">
+      <h2>BogPass</h2>
+      <div class="row" style="margin-bottom:10px">
+        <span>BogPass — meet other Bogs</span>
+        <label class="switch"><input type="checkbox" id="bpEnChk" onchange="savePrefs()"><span class="track"></span></label>
+      </div>
+      <div class="row" style="margin-bottom:2px"><span>Bog nickname</span><span style="font-size:11.5px;color:var(--muted)">max 12 chars</span></div>
+      <div class="bp-nick-row">
+        <input class="wifi-inp" id="bpNickInp" type="text" placeholder="Bog" autocomplete="off">
+        <button type="button" class="sm-btn" onclick="saveBogpassNick()">Save</button>
+      </div>
+      <div class="bp-err" id="bpNickErr"></div>
+      <div class="bp-hint">Other Bog owners see this name when Bogs meet. A fun name beats your real one.</div>
+      <div class="net-btn-row" style="margin-top:12px">
+        <button type="button" class="danger-btn" onclick="resetBogIdentity()">Reset Bog identity</button>
+      </div>
     </div>
     <div class="card">
       <h2>Sleep Timeout</h2>
@@ -675,7 +738,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
 
 <script>
 const ACCENTS=["#00f5d4","#38bdf8","#ff5c8a","#ffd166","#a78bfa","#4ade80","#ffd700"];
-const CATS=["All","Custom","Classic","Utility","Tactile","IMU","Calm","Games"];
+const CATS=["All","★ Favs","Custom","Classic","Utility","Tactile","IMU","Calm","Games"];
 const ENGINES=["Orbit","Ripple","Pop","Spring","Trail","Dial","Swarm","Strum"];
 const SHAPES=["Circle","Diamond","Square","Star","Ring"];
 const SOUNDS=["Chime","Pop","Click","Boing","Zap","Pluck","Silent"];
@@ -834,16 +897,19 @@ function describeToSpec(text){
 }
 function titleWord(w){return w.charAt(0).toUpperCase()+w.slice(1).toLowerCase();}
 
-function toast(msg){
+function toast(msg,ms){
   const t=document.getElementById("toast");
   t.textContent=msg;t.classList.add("show");
-  clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove("show"),1900);
+  clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove("show"),ms||1900);
 }
 function switchTab(which){
   document.getElementById("tabF").classList.toggle("active",which==="f");
+  document.getElementById("tabP").classList.toggle("active",which==="p");
   document.getElementById("tabD").classList.toggle("active",which==="d");
   document.getElementById("panelF").classList.toggle("active",which==="f");
+  document.getElementById("panelP").classList.toggle("active",which==="p");
   document.getElementById("panelD").classList.toggle("active",which==="d");
+  if(which==="p") loadPassport();
 }
 function applyAccent(idx){
   document.documentElement.style.setProperty("--accent",ACCENTS[idx]||ACCENTS[0]);
@@ -1394,6 +1460,7 @@ async function loadState(){
     if(state.security && !state.security.authenticated && getAuthToken()) setAuthToken("");
     applyAccent(state.settings.accent_idx);
     renderHeader();renderCats();renderList();renderSettings();updateCreatorSlotState();
+    loadPassport();
   }catch(err){
     document.getElementById("devSub").textContent="Connection error — tap to retry";
     document.getElementById("devSub").onclick=loadState;
@@ -1630,12 +1697,18 @@ function renderList(){
   const list=document.getElementById("fidgetList");
   const unlockedFids=state.fidgets.filter(f=>!f.locked);
   const enCnt=unlockedFids.filter(f=>f.enabled).length;
-  document.getElementById("enabledStat").textContent=`${enCnt} / ${unlockedFids.length} enabled`;
+  const favCnt=unlockedFids.filter(f=>f.fav).length;
+  const favMax=state.fav_max||12;
+  document.getElementById("enabledStat").textContent=`${enCnt} / ${unlockedFids.length} enabled • ★ ${favCnt} / ${favMax}`;
   const taps=(state.unlockables?.total_taps||0);
   list.innerHTML="";
   let shown=0;
   state.fidgets.forEach((f,idx)=>{
-    if(curCat!=="All" && f.cat!==curCat) return;
+    if(curCat==="★ Favs"){
+      if(f.locked || !f.fav) return;
+    }else if(curCat!=="All" && f.cat!==curCat){
+      return;
+    }
     shown++;
     const el=document.createElement("div");
     if(f.locked){
@@ -1674,6 +1747,7 @@ function renderList(){
         <div class="meta">${metaTxt}</div>
       </div>
       <div class="order-btns">
+        <button class="ic-btn star ${f.fav?"on":""}" onclick="toggleFav(${idx})" aria-label="Favourite" title="${f.fav?"Remove from button cycle":"Star for button cycle"}">${f.fav?"★":"☆"}</button>
         <button class="ic-btn" onclick="moveItem(${idx},-1)" aria-label="Up">↑</button>
         <button class="ic-btn" onclick="moveItem(${idx},1)" aria-label="Down">↓</button>
         ${customBtns}
@@ -1687,7 +1761,12 @@ function renderList(){
     list.appendChild(el);
   });
   if(shown===0){
-    list.innerHTML=`<div class="empty">${curCat==="Custom"?"No custom fidgets yet — describe one above!":"No fidgets in this category."}</div>`;
+    const emptyMsg=curCat==="Custom"
+      ? "No custom fidgets yet — describe one above!"
+      : (curCat==="★ Favs"
+          ? "No favourites starred yet — tap ☆ on any fidget (0 stars cycles all enabled)."
+          : "No fidgets in this category.");
+    list.innerHTML=`<div class="empty">${emptyMsg}</div>`;
   }
 }
 function attachDrag(row, handle){
@@ -1739,8 +1818,24 @@ function toggleItem(idx,val){
   state.fidgets[idx].enabled=val;
   renderList();scheduleSaveFidgets();
 }
+function toggleFav(idx){
+  const f=state.fidgets[idx];
+  if(!f || f.locked) return;
+  const maxFav=state.fav_max||12;
+  if(!f.fav){
+    const curFavs=state.fidgets.filter(x=>!x.locked && x.fav).length;
+    if(curFavs>=maxFav){
+      toast("12 favourites max — the button cycle gets silly beyond that",3000);
+      return;
+    }
+    f.fav=true;
+  }else{
+    f.fav=false;
+  }
+  renderList();scheduleSaveFidgets();
+}
 function setAll(val){
-  state.fidgets.forEach(f=>{if(!f.locked && (curCat==="All"||f.cat===curCat)) f.enabled=val;});
+  state.fidgets.forEach(f=>{if(!f.locked && (curCat==="All"||(curCat==="★ Favs"?f.fav:f.cat===curCat))) f.enabled=val;});
   renderList();scheduleSaveFidgets();
 }
 async function resetOrder(){
@@ -1755,7 +1850,14 @@ function scheduleSaveFidgets(){
 async function saveFidgets(){
   const order=state.fidgets.map(f=>f.id);
   const enabled_ids=state.fidgets.filter(f=>f.enabled).map(f=>f.id);
-  await fetch("/api/fidgets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({order,enabled_ids})});
+  const fav_ids=state.fidgets.filter(f=>f.fav && !f.locked).map(f=>f.id);
+  const r=await fetch("/api/fidgets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({order,enabled_ids,fav_ids})});
+  const res=await r.json().catch(()=>({ok:false}));
+  if(!r.ok || !res.ok){
+    toast(res.error||"Could not save to Bog",3000);
+    await loadState();
+    return;
+  }
   toast("Saved to Bog ✓");
 }
 function renderSettings(){
@@ -1768,6 +1870,10 @@ function renderSettings(){
   if(document.getElementById("hapChk")) document.getElementById("hapChk").checked=!!s.haptics_enabled;
   if(document.getElementById("hapRng")) document.getElementById("hapRng").value=(s.haptics_intensity??80);
   if(document.getElementById("hapVal")) document.getElementById("hapVal").textContent=(s.haptics_intensity??80)+"%";
+  if(document.getElementById("btnCtrlChk")) document.getElementById("btnCtrlChk").checked=(s.button_control!==false);
+  if(document.getElementById("bpEnChk")) document.getElementById("bpEnChk").checked=(s.bogpass_enabled!==false);
+  const bni=document.getElementById("bpNickInp");
+  if(bni && document.activeElement!==bni) bni.value=s.bogpass_nick||"Bog";
   document.getElementById("stTot").textContent=state.total_fidgets;
   document.getElementById("stFlap").textContent=state.flappy_best;
   document.getElementById("stId").textContent=state.device_id;
@@ -1957,10 +2063,116 @@ async function savePrefs(){
   state.settings.muted=document.getElementById("muteChk").checked;
   const hc=document.getElementById("hapChk");
   const hr=document.getElementById("hapRng");
+  const bc=document.getElementById("btnCtrlChk");
+  const bp=document.getElementById("bpEnChk");
   if(hc) state.settings.haptics_enabled=hc.checked;
   if(hr) state.settings.haptics_intensity=parseInt(hr.value,10);
-  await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(state.settings)});
+  if(bc) state.settings.button_control=bc.checked;
+  if(bp) state.settings.bogpass_enabled=bp.checked;
+  const payload=Object.assign({},state.settings);
+  delete payload.bogpass_nick;
+  await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   toast("Settings updated ✓");
+  loadPassport();
+}
+function fmtPassportDate(ts){
+  if(!ts || ts<1700000000) return "Date unknown (offline)";
+  try{
+    return new Date(ts*1000).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"});
+  }catch(e){return "Unknown date";}
+}
+async function loadPassport(){
+  try{
+    const r=await fetch("/api/passport",{cache:"no-store"});
+    if(!r.ok) return;
+    const d=await r.json();
+    renderPassport(d);
+  }catch(e){}
+}
+function renderPassport(d){
+  const cnt=d.total_met||0;
+  const cEl=document.getElementById("bpCountTxt");
+  const rEl=document.getElementById("bpRecordTxt");
+  const nEl=document.getElementById("bpStatusNote");
+  const list=document.getElementById("bpList");
+  if(cEl) cEl.textContent=`Bog has met ${cnt} ${cnt===1?"Bog":"Bogs"}.`;
+  if(rEl){
+    if((d.highest_peer_met||0)>0){
+      const hm=d.highest_peer_met;
+      rEl.textContent=`Met a Bog who has met ${hm} ${hm===1?"Bog":"Bogs"}!`;
+    }else{
+      rEl.textContent="";
+    }
+  }
+  if(nEl){
+    nEl.textContent=d.enabled
+      ? "Pass near another Bog in the wild and they'll quietly swap stamps over Bluetooth LE — no phones or accounts needed."
+      : "BogPass is currently Off in Device settings (radio-silent).";
+  }
+  if(!list) return;
+  const entries=Array.isArray(d.entries)?d.entries:[];
+  if(!entries.length){
+    list.innerHTML=`<div class="empty">No stamps yet — take Bog out into the wild to meet another Bog!</div>`;
+    return;
+  }
+  const sorted=[...entries].sort((a,b)=>(b.last_met||0)-(a.last_met||0));
+  list.innerHTML=sorted.map(e=>{
+    const metLabel=e.meet_count===1?"Met once":`Met ${e.meet_count}×`;
+    const favTxt=e.fav_fidget?`Favourite: ${escHtml(e.fav_fidget)}`:"Favourite: —";
+    const firstTxt=`First met: ${escHtml(fmtPassportDate(e.first_met))}`;
+    return `
+      <div class="bp-stamp">
+        <div class="bp-info">
+          <div class="bp-name-row">
+            <span class="bp-name">${escHtml(e.nickname||"Bog")}</span>
+            <span class="bp-badge">${metLabel}</span>
+          </div>
+          <div class="bp-meta">${firstTxt} • ${favTxt}</div>
+        </div>
+        <button type="button" class="danger-btn" style="padding:7px 11px;font-size:11.5px" onclick="forgetPassportBog('${escHtml(e.id)}','${escHtml(e.nickname||"Bog").replace(/'/g,"&#39;")}')">Forget</button>
+      </div>`;
+  }).join("");
+}
+async function saveBogpassNick(){
+  const inp=document.getElementById("bpNickInp");
+  const err=document.getElementById("bpNickErr");
+  const val=inp?inp.value:"";
+  if(err) err.textContent="";
+  if(!val || !val.trim()){
+    if(err) err.textContent="Nickname cannot be empty.";
+    return;
+  }
+  if(val.length>12){
+    if(err) err.textContent="Nickname must be 12 characters or fewer.";
+    return;
+  }
+  if(/[^\x20-\x7E]/.test(val)){
+    if(err) err.textContent="Use printable ASCII characters only (no control characters).";
+    return;
+  }
+  const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bogpass_nick:val})});
+  const d=await r.json().catch(()=>({ok:false}));
+  if(!r.ok || !d.ok){
+    if(err) err.textContent=d.error||"Invalid nickname.";
+    return;
+  }
+  state.settings.bogpass_nick=val;
+  toast("Nickname saved ✓");
+  loadPassport();
+}
+async function forgetPassportBog(id,nick){
+  if(!confirm(`Forget "${nick}" from Bog's Passport? You'll be able to meet them fresh.`)) return;
+  const r=await fetch("/api/passport/forget",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});
+  if(!r.ok){toast("Could not forget Bog");return;}
+  toast(`Forgot ${nick}`);
+  await loadPassport();
+}
+async function resetBogIdentity(){
+  if(!confirm("Your Bog will be a stranger again — passport cleared.")) return;
+  const r=await fetch("/api/passport/reset",{method:"POST"});
+  if(!r.ok){toast("Reset failed");return;}
+  toast("Identity reset & passport cleared ✓",2500);
+  await loadPassport();
 }
 async function launch(id){
   await fetch("/api/launch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});

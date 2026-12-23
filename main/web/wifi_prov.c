@@ -5,8 +5,10 @@
 #include "core/power.h"
 #include "core/nav.h"
 #include "core/usb_cap.h"
+#include "core/bogpass.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
+#include "esp_heap_caps.h"
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -485,6 +487,15 @@ static void handle_cli_line(char *line)
             sscanf(line + 11, "%d %d %d", &fps, &q, &sz);
         }
         usb_cap_stream_jpeg(q, fps, sz);
+    } else if (strcasecmp(line, "BP_STATUS") == 0) {
+        bogpass_status_t st;
+        bogpass_get_status(&st);
+        printf("BP_STATUS en=%d susp=%d adv=%d scan=%d met=%d cd=%lu eph=%02x%02x%02x%02x%02x%02x dram=%u psram=%u\n",
+               st.enabled ? 1 : 0, st.suspended ? 1 : 0, st.advertising ? 1 : 0,
+               st.scanning ? 1 : 0, st.passport_count, (unsigned long)st.cooldown_rem_s,
+               st.ephem_id[0], st.ephem_id[1], st.ephem_id[2], st.ephem_id[3], st.ephem_id[4], st.ephem_id[5],
+               (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+               (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     } else {
         printf("Unknown command '%s'. Type HELP for commands.\n", line);
     }
@@ -495,7 +506,7 @@ static void cli_task(void *arg)
     (void)arg;
     if (!usb_serial_jtag_is_driver_installed()) {
         usb_serial_jtag_driver_config_t ucfg = {
-            .tx_buffer_size = 16384,
+            .tx_buffer_size = 8192,
             .rx_buffer_size = 512,
         };
         if (usb_serial_jtag_driver_install(&ucfg) == ESP_OK) {

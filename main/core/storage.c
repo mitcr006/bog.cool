@@ -1,6 +1,7 @@
 #include "core/storage.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_log.h"
 #include <string.h>
@@ -21,6 +22,52 @@ static const uint32_t s_accent_palette[BOG_ACCENT_COUNT] = {
 static bog_config_t s_cfg;
 static bool  s_stats_dirty = false;
 static float s_stats_dirty_t = 0.0f;
+
+static void generate_uuid_v4(uint8_t out[16])
+{
+    esp_fill_random(out, 16);
+    out[6] = (uint8_t)((out[6] & 0x0FU) | 0x40U); /* UUID version 4 */
+    out[8] = (uint8_t)((out[8] & 0x3FU) | 0x80U); /* RFC 4122 variant */
+}
+
+static bool uuid_is_zero(const uint8_t id[16])
+{
+    for (int i = 0; i < 16; i++) {
+        if (id[i] != 0) return false;
+    }
+    return true;
+}
+
+bool storage_validate_bogpass_nick(const char *nick, char *err_buf, size_t err_sz)
+{
+    if (!nick) {
+        if (err_buf && err_sz) strlcpy(err_buf, "Nickname cannot be empty", err_sz);
+        return false;
+    }
+    size_t len = strlen(nick);
+    if (len == 0) {
+        if (err_buf && err_sz) strlcpy(err_buf, "Nickname cannot be empty", err_sz);
+        return false;
+    }
+    if (len > BOGPASS_NICK_MAX) {
+        if (err_buf && err_sz) strlcpy(err_buf, "Nickname must be 12 characters or fewer", err_sz);
+        return false;
+    }
+    bool has_non_space = false;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)nick[i];
+        if (c < 0x20 || c > 0x7E) {
+            if (err_buf && err_sz) strlcpy(err_buf, "Nickname must use printable ASCII characters only", err_sz);
+            return false;
+        }
+        if (c != ' ') has_non_space = true;
+    }
+    if (!has_non_space) {
+        if (err_buf && err_sz) strlcpy(err_buf, "Nickname cannot be blank", err_sz);
+        return false;
+    }
+    return true;
+}
 
 static void load_str(nvs_handle_t h, const char *key, char *dst, size_t max_len)
 {
@@ -88,6 +135,7 @@ static void save_layout_nvs(void)
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_blob(h, "fid_ord41", s_cfg.fidget_order, BOG_MAX_FIDGETS);
         nvs_set_u64(h, "fid_mask64", s_cfg.fidget_enabled_mask);
+        nvs_set_u64(h, "fid_fav64",  s_cfg.fidget_fav_mask);
         nvs_commit(h);
         nvs_close(h);
     }
@@ -100,6 +148,7 @@ static void save_custom_nvs(void)
         nvs_set_blob(h, "custom_fids", s_cfg.custom, sizeof(s_cfg.custom));
         nvs_set_blob(h, "fid_ord41", s_cfg.fidget_order, BOG_MAX_FIDGETS);
         nvs_set_u64(h, "fid_mask64", s_cfg.fidget_enabled_mask);
+        nvs_set_u64(h, "fid_fav64",  s_cfg.fidget_fav_mask);
         nvs_commit(h);
         nvs_close(h);
     }
@@ -113,6 +162,7 @@ static void save_unlock_stats_nvs(void)
         nvs_set_u32(h, "last_day",  s_cfg.last_used_day);
         nvs_set_u32(h, "strk_days", s_cfg.streak_days);
         nvs_set_u32(h, "unl_flags", s_cfg.unlock_flags);
+        nvs_set_blob(h, "fid_plays", s_cfg.fidget_plays, sizeof(s_cfg.fidget_plays));
         nvs_commit(h);
         nvs_close(h);
     }
@@ -133,8 +183,12 @@ void storage_init(void)
     s_cfg.sleep_mode = 0;
     s_cfg.haptics_enabled = false;
     s_cfg.haptics_intensity = 80;
+    s_cfg.button_control = true;
+    s_cfg.bogpass_enabled = true;
+    strlcpy(s_cfg.bogpass_nick, "Bog", sizeof(s_cfg.bogpass_nick));
     for (int i = 0; i < BOG_MAX_FIDGETS; i++) s_cfg.fidget_order[i] = (uint8_t)i;
     s_cfg.fidget_enabled_mask = 0xFFFFFFFFULL; /* 32 built-ins enabled by default */
+    s_cfg.fidget_fav_mask = 0ULL;
 
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
@@ -156,6 +210,22 @@ void storage_init(void)
         if (nvs_get_u8(h, "sleep_m", &v) == ESP_OK && v <= 2) s_cfg.sleep_mode = v;
         if (nvs_get_u8(h, "hap_en", &v) == ESP_OK) s_cfg.haptics_enabled = (v != 0);
         if (nvs_get_u8(h, "hap_int", &v) == ESP_OK && v <= 100) s_cfg.haptics_intensity = v;
+        if (nvs_get_u8(h, "btn_ctrl", &v) == ESP_OK) s_cfg.button_control = (v != 0);
+        if (nvs_get_u8(h, "bp_en", &v) == ESP_OK) s_cfg.bogpass_enabled = (v != 0);
+
+        size_t id_len = sizeof(s_cfg.bog_id);
+        if (nvs_get_blob(h, "bp_id", s_cfg.bog_id, &id_len) != ESP_OK || id_len != sizeof(s_cfg.bog_id)) {
+            memset(s_cfg.bog_id, 0, sizeof(s_cfg.bog_id));
+        }
+        char tmp_nick[BOGPASS_NICK_MAX + 1] = {0};
+        load_str(h, "bp_nick", tmp_nick, sizeof(tmp_nick));
+        if (storage_validate_bogpass_nick(tmp_nick, NULL, 0)) {
+            strlcpy(s_cfg.bogpass_nick, tmp_nick, sizeof(s_cfg.bogpass_nick));
+        }
+        size_t plen = sizeof(s_cfg.fidget_plays);
+        if (nvs_get_blob(h, "fid_plays", s_cfg.fidget_plays, &plen) != ESP_OK || plen != sizeof(s_cfg.fidget_plays)) {
+            memset(s_cfg.fidget_plays, 0, sizeof(s_cfg.fidget_plays));
+        }
 
         /* Load 64-bit mask (with automatic fallback from legacy 32-bit mask) */
         uint64_t mask64 = 0xFFFFFFFFULL;
@@ -166,6 +236,10 @@ void storage_init(void)
             if (nvs_get_u32(h, "fid_mask", &mask32) == ESP_OK) {
                 s_cfg.fidget_enabled_mask = (uint64_t)mask32;
             }
+        }
+        uint64_t fav64 = 0ULL;
+        if (nvs_get_u64(h, "fid_fav64", &fav64) == ESP_OK) {
+            s_cfg.fidget_fav_mask = fav64;
         }
 
         /* Load 41-slot order (with automatic fallback from legacy 40-slot / 32-slot order) */
@@ -193,19 +267,29 @@ void storage_init(void)
                     storage_clamp_custom(&s_cfg.custom[i]);
                 } else {
                     s_cfg.fidget_enabled_mask &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
+                    s_cfg.fidget_fav_mask     &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
                 }
             }
         } else {
             memset(s_cfg.custom, 0, sizeof(s_cfg.custom));
+            for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
+                s_cfg.fidget_fav_mask &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
+            }
         }
 
         if (!(s_cfg.unlock_flags & BOG_UNLOCK_GOLD_BUBBLES)) {
             s_cfg.fidget_enabled_mask &= ~(1ULL << BOG_GOLD_BUBBLES_ID);
+            s_cfg.fidget_fav_mask     &= ~(1ULL << BOG_GOLD_BUBBLES_ID);
         }
 
         load_str(h, "wifi_ssid", s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid));
         load_str(h, "wifi_pass", s_cfg.wifi_pass, sizeof(s_cfg.wifi_pass));
         nvs_close(h);
+    }
+
+    /* First boot: generate a random v4 bog_id tied to nothing (not MAC/serial/owner) */
+    if (uuid_is_zero(s_cfg.bog_id)) {
+        storage_regen_bog_id();
     }
 
     ESP_LOGI(TAG, "Loaded NVS: vol=%u bright=%u accent=%u custom=%d taps=%lu days=%lu unl=0x%lx ssid='%s'",
@@ -275,22 +359,87 @@ void storage_set_haptics(bool enabled, uint8_t intensity)
     }
 }
 
-void storage_set_fidget_layout(const uint8_t *order, int count, uint64_t enabled_mask)
+void storage_set_button_control(bool enabled)
+{
+    s_cfg.button_control = enabled;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "btn_ctrl", enabled ? 1 : 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+void storage_set_bogpass_enabled(bool enabled)
+{
+    s_cfg.bogpass_enabled = enabled;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "bp_en", enabled ? 1 : 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+bool storage_set_bogpass_nick(const char *nick)
+{
+    if (!storage_validate_bogpass_nick(nick, NULL, 0)) {
+        return false;
+    }
+    strlcpy(s_cfg.bogpass_nick, nick, sizeof(s_cfg.bogpass_nick));
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_str(h, "bp_nick", s_cfg.bogpass_nick);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    return true;
+}
+
+void storage_regen_bog_id(void)
+{
+    generate_uuid_v4(s_cfg.bog_id);
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_blob(h, "bp_id", s_cfg.bog_id, sizeof(s_cfg.bog_id));
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+static uint64_t sanitize_valid_mask(uint64_t mask)
+{
+    uint64_t valid_bits = (BOG_MAX_FIDGETS < 64) ? ((1ULL << BOG_MAX_FIDGETS) - 1ULL) : ~0ULL;
+    mask &= valid_bits;
+    for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
+        if (!s_cfg.custom[i].used) {
+            mask &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
+        }
+    }
+    if (!storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
+        mask &= ~(1ULL << BOG_GOLD_BUBBLES_ID);
+    }
+    return mask;
+}
+
+void storage_set_fidget_layout_ex(const uint8_t *order, int count, uint64_t enabled_mask,
+                                  bool has_fav_mask, uint64_t fav_mask)
 {
     if (order && count > 0) {
         sanitize_order((uint8_t *)order, count);
     }
-    /* Never enable unused custom slots or locked unlockables */
-    for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
-        if (!s_cfg.custom[i].used) {
-            enabled_mask &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
-        }
+    s_cfg.fidget_enabled_mask = sanitize_valid_mask(enabled_mask);
+    if (has_fav_mask) {
+        s_cfg.fidget_fav_mask = sanitize_valid_mask(fav_mask);
+    } else {
+        s_cfg.fidget_fav_mask = sanitize_valid_mask(s_cfg.fidget_fav_mask);
     }
-    if (!storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
-        enabled_mask &= ~(1ULL << BOG_GOLD_BUBBLES_ID);
-    }
-    s_cfg.fidget_enabled_mask = enabled_mask;
     save_layout_nvs();
+}
+
+void storage_set_fidget_layout(const uint8_t *order, int count, uint64_t enabled_mask)
+{
+    storage_set_fidget_layout_ex(order, count, enabled_mask, false, 0ULL);
 }
 
 void storage_reset_fidget_layout(void)
@@ -377,6 +526,7 @@ bool storage_delete_custom_fidget(int slot)
     memset(&s_cfg.custom[slot], 0, sizeof(s_cfg.custom[slot]));
     uint8_t fid = (uint8_t)(BOG_BUILTIN_FIDGETS + slot);
     s_cfg.fidget_enabled_mask &= ~(1ULL << fid);
+    s_cfg.fidget_fav_mask     &= ~(1ULL << fid);
     save_custom_nvs();
     ESP_LOGI(TAG, "Deleted custom fidget slot %d (id=%u)", slot, (unsigned)fid);
     return true;
@@ -425,6 +575,33 @@ uint32_t storage_inc_total_fidgets(void)
         nvs_close(h);
     }
     return s_cfg.total_fidgets;
+}
+
+void storage_record_fidget_play(int canonical_id)
+{
+    if (canonical_id < 0 || canonical_id >= BOG_MAX_FIDGETS) return;
+    if (s_cfg.fidget_plays[canonical_id] < 65535U) {
+        s_cfg.fidget_plays[canonical_id]++;
+    }
+    s_stats_dirty = true;
+    s_stats_dirty_t = 0.0f;
+}
+
+int storage_get_most_played_fidget_id(void)
+{
+    uint16_t best = 0;
+    int best_id = -1;
+    for (int i = 0; i < BOG_MAX_FIDGETS; i++) {
+        if (i >= BOG_BUILTIN_FIDGETS && i < BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM &&
+            !s_cfg.custom[i - BOG_BUILTIN_FIDGETS].used) {
+            continue;
+        }
+        if (s_cfg.fidget_plays[i] > best) {
+            best = s_cfg.fidget_plays[i];
+            best_id = i;
+        }
+    }
+    return best_id;
 }
 
 bool storage_has_unlock(uint32_t flag)
@@ -525,15 +702,8 @@ void storage_apply_design(const uint8_t *order, int order_count, uint64_t enable
 
     /* 2. Apply order and enabled mask (strictly masking unused customs & locked unlockables) */
     sanitize_order((uint8_t *)order, order_count);
-    for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
-        if (!s_cfg.custom[i].used) {
-            enabled_mask &= ~(1ULL << (BOG_BUILTIN_FIDGETS + i));
-        }
-    }
-    if (!storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES)) {
-        enabled_mask &= ~(1ULL << BOG_GOLD_BUBBLES_ID);
-    }
-    s_cfg.fidget_enabled_mask = enabled_mask;
+    s_cfg.fidget_enabled_mask = sanitize_valid_mask(enabled_mask);
+    s_cfg.fidget_fav_mask     = sanitize_valid_mask(s_cfg.fidget_fav_mask);
 
     /* 3. Apply preferences & haptics */
     if (volume > 100) volume = 100;
@@ -560,6 +730,7 @@ void storage_apply_design(const uint8_t *order, int order_count, uint64_t enable
         nvs_set_blob(h, "custom_fids", s_cfg.custom, sizeof(s_cfg.custom));
         nvs_set_blob(h, "fid_ord41",   s_cfg.fidget_order, BOG_MAX_FIDGETS);
         nvs_set_u64(h,  "fid_mask64",  s_cfg.fidget_enabled_mask);
+        nvs_set_u64(h,  "fid_fav64",   s_cfg.fidget_fav_mask);
         nvs_set_u8(h,   "volume",      s_cfg.volume);
         nvs_set_u8(h,   "bright",      s_cfg.brightness);
         nvs_set_u8(h,   "accent",      s_cfg.accent_idx);

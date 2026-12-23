@@ -17,8 +17,8 @@
 static const char *TAG = "bog_disp";
 
 #define DISPLAY_TE_GPIO   GPIO_NUM_13
-#define STRIP_H           32
-#define STRIP_BYTES       (GFX_W * STRIP_H * 2) /* 29,824 bytes (< 32 KB) */
+#define STRIP_H           16
+#define STRIP_BYTES       (GFX_W * STRIP_H * 2) /* 14,912 bytes (29.8 KB total ping-pong) */
 
 static const co5300_lcd_init_cmd_t s_co5300_init_cmds[] = {
     {0xFE, (uint8_t[]){0x20}, 1, 0},

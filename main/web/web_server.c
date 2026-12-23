@@ -6,6 +6,7 @@
 #include "core/auth.h"
 #include "core/power.h"
 #include "core/haptics.h"
+#include "core/bogpass.h"
 #include "core/nav.h"
 #include "fidgets/fidget_catalogue.h"
 #include "fidgets/fidget_custom.h"
@@ -249,8 +250,9 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         return ESP_FAIL;
     }
 
-    char es_ssid[140];
+    char es_ssid[140], es_nick[32];
     json_escape(es_ssid, sizeof(es_ssid), cfg->wifi_ssid);
+    json_escape(es_nick, sizeof(es_nick), cfg->bogpass_nick);
 
     char fw_slot[20], fw_ver[32], fw_built[48];
     ota_mgr_get_info(fw_slot, sizeof(fw_slot), fw_ver, sizeof(fw_ver), fw_built, sizeof(fw_built));
@@ -270,13 +272,14 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         "\"wifi_connected\":%s,\"wifi_ssid\":\"%s\",\"ap_mode\":%s,\"ap_ssid\":\"%s\","
         "\"battery\":%d,\"charging\":%s,\"finding\":%s,"
         "\"flappy_best\":%ld,\"total_fidgets\":%lu,"
-        "\"custom_count\":%d,\"custom_max\":%d,"
+        "\"custom_count\":%d,\"custom_max\":%d,\"fav_max\":%d,\"bogpass_met\":%d,"
         "\"unlockables\":{\"total_taps\":%lu,\"streak_days\":%lu,\"last_used_day\":%lu,"
         "\"star_face\":%s,\"gold_bubbles\":%s,\"gold_accent\":%s,"
         "\"taps_star_face\":%u,\"taps_gold_bubbles\":%u,\"days_gold_accent\":%u},"
         "\"security\":{\"nvs_encrypted\":%s,\"ap_wpa2\":true,\"secure_boot\":%s,\"flash_encrypted\":%s,\"authenticated\":%s},"
         "\"settings\":{\"volume\":%u,\"brightness\":%u,\"accent_idx\":%u,\"muted\":%s,\"sleep_mode\":%u,"
-        "\"haptics_enabled\":%s,\"haptics_intensity\":%u},"
+        "\"haptics_enabled\":%s,\"haptics_intensity\":%u,\"button_control\":%s,"
+        "\"bogpass_enabled\":%s,\"bogpass_nick\":\"%s\"},"
         "\"fidgets\":[",
         dev_id, ip, BOG_MDNS_HOST,
         fw_slot, fw_ver, fw_built,
@@ -285,7 +288,7 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         pwr->battery_pct, pwr->plugged_charging ? "true" : "false",
         nav_is_finding() ? "true" : "false",
         (long)cfg->flappy_best, (unsigned long)cfg->total_fidgets,
-        storage_custom_count(), BOG_MAX_CUSTOM,
+        storage_custom_count(), BOG_MAX_CUSTOM, BOG_MAX_FAVOURITES, bogpass_get_passport_count(),
         (unsigned long)cfg->total_taps, (unsigned long)cfg->streak_days, (unsigned long)cfg->last_used_day,
         star_face_u ? "true" : "false",
         gold_bubbles_u ? "true" : "false",
@@ -297,7 +300,9 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         authed ? "true" : "false",
         cfg->volume, cfg->brightness, cfg->accent_idx,
         cfg->muted ? "true" : "false", cfg->sleep_mode,
-        cfg->haptics_enabled ? "true" : "false", (unsigned)cfg->haptics_intensity);
+        cfg->haptics_enabled ? "true" : "false", (unsigned)cfg->haptics_intensity,
+        cfg->button_control ? "true" : "false",
+        cfg->bogpass_enabled ? "true" : "false", es_nick);
     if (pos < 0 || pos >= STATE_JSON_BUF_SIZE) pos = STATE_JSON_BUF_SIZE - 1;
 
     bool first = true;
@@ -306,16 +311,17 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         const fidget_desc_t *f = fidget_catalogue_get_by_id(id);
         if (!f) continue;
 
-        bool en = (cfg->fidget_enabled_mask & (1ULL << id)) != 0;
+        bool en  = (cfg->fidget_enabled_mask & (1ULL << id)) != 0;
+        bool fav = (cfg->fidget_fav_mask & (1ULL << id)) != 0;
         int n = 0;
         if (id < BOG_BUILTIN_FIDGETS) {
             const char *cat = fidget_catalogue_category_by_id(id);
             char ename[40];
             json_escape(ename, sizeof(ename), f->name);
             n = snprintf(buf + pos, (size_t)(STATE_JSON_BUF_SIZE - pos),
-                "%s{\"id\":%u,\"name\":\"%s\",\"cat\":\"%s\",\"color\":\"#%06lx\",\"enabled\":%s,\"custom\":false}",
+                "%s{\"id\":%u,\"name\":\"%s\",\"cat\":\"%s\",\"color\":\"#%06lx\",\"enabled\":%s,\"fav\":%s,\"custom\":false}",
                 first ? "" : ",", (unsigned)id, ename, cat,
-                (unsigned long)f->accent_hex, en ? "true" : "false");
+                (unsigned long)f->accent_hex, en ? "true" : "false", fav ? "true" : "false");
         } else if (id == BOG_GOLD_BUBBLES_ID) {
             const char *cat = fidget_catalogue_category_by_id(id);
             char ename[40];
@@ -323,9 +329,10 @@ static esp_err_t handle_get_state(httpd_req_t *req)
             bool locked = !gold_bubbles_u;
             n = snprintf(buf + pos, (size_t)(STATE_JSON_BUF_SIZE - pos),
                 "%s{\"id\":%u,\"name\":\"%s\",\"cat\":\"%s\",\"color\":\"#%06lx\","
-                "\"enabled\":%s,\"custom\":false,\"unlockable\":true,\"locked\":%s,\"unlock_taps\":%u}",
+                "\"enabled\":%s,\"fav\":%s,\"custom\":false,\"unlockable\":true,\"locked\":%s,\"unlock_taps\":%u}",
                 first ? "" : ",", (unsigned)id, ename, cat,
                 (unsigned long)f->accent_hex, (en && !locked) ? "true" : "false",
+                (fav && !locked) ? "true" : "false",
                 locked ? "true" : "false", (unsigned)BOG_TAPS_GOLD_BUBBLES);
         } else {
             int slot = (int)id - BOG_BUILTIN_FIDGETS;
@@ -335,13 +342,13 @@ static esp_err_t handle_get_state(httpd_req_t *req)
             json_escape(eprompt, sizeof(eprompt), cf->prompt);
             n = snprintf(buf + pos, (size_t)(STATE_JSON_BUF_SIZE - pos),
                 "%s{\"id\":%u,\"slot\":%d,\"name\":\"%s\",\"cat\":\"Custom\",\"color\":\"#%06lx\","
-                "\"enabled\":%s,\"custom\":true,\"prompt\":\"%s\","
+                "\"enabled\":%s,\"fav\":%s,\"custom\":true,\"prompt\":\"%s\","
                 "\"spec\":{\"name\":\"%s\",\"prompt\":\"%s\",\"engine\":%u,\"shape\":%u,"
                 "\"sound\":%u,\"touch_mode\":%u,\"color1\":\"#%06lx\",\"color2\":\"#%06lx\","
                 "\"bg_hex\":\"#%06lx\",\"count\":%u,\"speed\":%u,\"size\":%u,"
                 "\"symmetry\":%u,\"tilt_react\":%u,\"glow\":%u,\"haptic\":\"%s\"}}",
                 first ? "" : ",", (unsigned)id, slot, ename,
-                (unsigned long)cf->color1, en ? "true" : "false", eprompt,
+                (unsigned long)cf->color1, en ? "true" : "false", fav ? "true" : "false", eprompt,
                 ename, eprompt, (unsigned)cf->engine, (unsigned)cf->shape,
                 (unsigned)cf->sound, (unsigned)cf->touch_mode,
                 (unsigned long)cf->color1, (unsigned long)cf->color2,
@@ -413,7 +420,15 @@ static esp_err_t handle_post_fidgets(httpd_req_t *req)
         }
     }
 
-    storage_set_fidget_layout((count > 0) ? order : NULL, count, mask);
+    uint64_t fav_mask = storage_get()->fidget_fav_mask;
+    bool has_fav = json_get_u64_ids(body, "fav_ids", &fav_mask);
+    if (has_fav && __builtin_popcountll(fav_mask) > BOG_MAX_FAVOURITES) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"12 favourites max — the button cycle gets silly beyond that\"}");
+    }
+
+    storage_set_fidget_layout_ex((count > 0) ? order : NULL, count, mask, has_fav, fav_mask);
     nav_request_reload();
     audio_play_sfx(SFX_POP, 1.15f, 0.55f);
 
@@ -529,6 +544,43 @@ static esp_err_t handle_post_custom_delete(httpd_req_t *req)
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
+/* Strict JSON string extractor that preserves control chars & full length for validation */
+static bool json_get_str_strict(const char *json, const char *key, char *out, size_t out_sz, bool *truncated)
+{
+    if (!out || out_sz == 0) return false;
+    if (truncated) *truncated = false;
+    const char *p = find_json_key(json, key);
+    if (!p || *p != '"') return false;
+    p++;
+    size_t o = 0;
+    while (*p && *p != '"') {
+        unsigned char c = (unsigned char)*p++;
+        if (c == '\\' && *p) {
+            char esc = *p++;
+            if (esc == 'n') c = '\n';
+            else if (esc == 'r') c = '\r';
+            else if (esc == 't') c = '\t';
+            else if (esc == 'b') c = '\b';
+            else if (esc == 'f') c = '\f';
+            else if (esc == 'u' && p[0] && p[1] && p[2] && p[3]) {
+                char hex[5] = { p[0], p[1], p[2], p[3], '\0' };
+                unsigned long cp = strtoul(hex, NULL, 16);
+                p += 4;
+                c = (cp <= 0x7F) ? (unsigned char)cp : 0x7F;
+            } else {
+                c = (unsigned char)esc;
+            }
+        }
+        if (o + 1 < out_sz) {
+            out[o++] = (char)c;
+        } else if (truncated) {
+            *truncated = true;
+        }
+    }
+    out[o] = '\0';
+    return true;
+}
+
 static esp_err_t handle_post_settings(httpd_req_t *req)
 {
     char body[512];
@@ -541,6 +593,8 @@ static esp_err_t handle_post_settings(httpd_req_t *req)
     long vol = c->volume, bright = c->brightness, accent = c->accent_idx, muted = c->muted ? 1 : 0, slp = c->sleep_mode;
     long hap_en = c->haptics_enabled ? 1 : 0;
     long hap_int = c->haptics_intensity;
+    long btn_ctrl = c->button_control ? 1 : 0;
+    long bp_en = c->bogpass_enabled ? 1 : 0;
     bool was_hap_en = c->haptics_enabled;
 
     json_get_int(body, "volume",            &vol);
@@ -550,8 +604,29 @@ static esp_err_t handle_post_settings(httpd_req_t *req)
     json_get_int(body, "sleep_mode",        &slp);
     json_get_int(body, "haptics_enabled",   &hap_en);
     json_get_int(body, "haptics_intensity", &hap_int);
+    json_get_int(body, "button_control",    &btn_ctrl);
+    json_get_int(body, "bogpass_enabled",   &bp_en);
+
+    char nick_buf[40] = {0};
+    bool nick_trunc = false;
+    bool has_nick = json_get_str_strict(body, "bogpass_nick", nick_buf, sizeof(nick_buf), &nick_trunc);
+    if (has_nick) {
+        char nerr[96] = {0};
+        if (nick_trunc || !storage_validate_bogpass_nick(nick_buf, nerr, sizeof(nerr))) {
+            char eerr[140], resp[200];
+            json_escape(eerr, sizeof(eerr), nick_trunc ? "Nickname must be 12 characters or fewer" : nerr);
+            snprintf(resp, sizeof(resp), "{\"ok\":false,\"error\":\"%s\"}", eerr);
+            httpd_resp_set_status(req, "400 Bad Request");
+            httpd_resp_set_type(req, "application/json");
+            return httpd_resp_sendstr(req, resp);
+        }
+        storage_set_bogpass_nick(nick_buf);
+    }
 
     storage_set_prefs((uint8_t)vol, (uint8_t)bright, (uint8_t)accent, muted != 0, (uint8_t)slp);
+    storage_set_button_control(btn_ctrl != 0);
+    storage_set_bogpass_enabled(bp_en != 0);
+    bogpass_notify_config_changed();
     haptics_set_intensity((uint8_t)hap_int);
     haptics_set_enabled(hap_en != 0, (!was_hap_en && hap_en != 0));
     display_request_brightness(storage_get()->brightness);
@@ -559,6 +634,93 @@ static esp_err_t handle_post_settings(httpd_req_t *req)
     audio_set_muted(storage_get()->muted);
     audio_play_sfx(SFX_CLICK, 1.10f, 0.55f);
 
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
+static esp_err_t handle_get_passport(httpd_req_t *req)
+{
+    bogpass_status_t st;
+    bogpass_get_status(&st);
+
+    bogpass_entry_t *entries = heap_caps_malloc(sizeof(bogpass_entry_t) * BOGPASS_MAX_ENTRIES,
+                                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!entries) entries = malloc(sizeof(bogpass_entry_t) * BOGPASS_MAX_ENTRIES);
+    char *buf = heap_caps_malloc(20480, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) buf = malloc(20480);
+    if (!entries || !buf) {
+        free(entries);
+        free(buf);
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OOM");
+        return ESP_FAIL;
+    }
+
+    int count = bogpass_copy_entries(entries, BOGPASS_MAX_ENTRIES);
+    const bog_config_t *cfg = storage_get();
+    char enick[32], ehi[32];
+    json_escape(enick, sizeof(enick), cfg->bogpass_nick);
+    json_escape(ehi, sizeof(ehi), st.highest_peer_nick);
+
+    int pos = snprintf(buf, 20480,
+        "{\"enabled\":%s,\"suspended\":%s,\"nickname\":\"%s\","
+        "\"total_met\":%d,\"max_entries\":%d,"
+        "\"highest_peer_met\":%u,\"highest_peer_nick\":\"%s\","
+        "\"entries\":[",
+        st.enabled ? "true" : "false",
+        st.suspended ? "true" : "false",
+        enick, count, BOGPASS_MAX_ENTRIES,
+        (unsigned)st.highest_peer_met, ehi);
+    if (pos < 0 || pos >= 20400) pos = 20400;
+
+    for (int i = 0; i < count && pos < 20200; i++) {
+        char id_hex[33], pnick[32], pfav[40];
+        bogpass_id_to_hex(entries[i].bog_id, id_hex);
+        json_escape(pnick, sizeof(pnick), entries[i].nickname);
+        json_escape(pfav, sizeof(pfav), entries[i].fav_fidget);
+        int n = snprintf(buf + pos, (size_t)(20480 - pos),
+            "%s{\"id\":\"%s\",\"nickname\":\"%s\",\"fav_fidget\":\"%s\","
+            "\"first_met\":%lu,\"last_met\":%lu,\"meet_count\":%u,\"peer_total_met\":%u}",
+            (i > 0) ? "," : "", id_hex, pnick, pfav,
+            (unsigned long)entries[i].first_met_ts,
+            (unsigned long)entries[i].last_met_ts,
+            (unsigned)entries[i].meet_count,
+            (unsigned)entries[i].peer_total_met);
+        if (n < 0 || pos + n >= 20470) break;
+        pos += n;
+    }
+
+    int tail = snprintf(buf + pos, (size_t)(20480 - pos), "]}");
+    if (tail > 0 && pos + tail < 20480) pos += tail;
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t ret = httpd_resp_send(req, buf, pos);
+    free(entries);
+    free(buf);
+    return ret;
+}
+
+static esp_err_t handle_post_passport_forget(httpd_req_t *req)
+{
+    char body[128];
+    if (!read_body(req, body, sizeof(body))) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Bad body");
+        return ESP_FAIL;
+    }
+    char id_hex[40] = {0};
+    if (!json_get_str(body, "id", id_hex, sizeof(id_hex)) || !bogpass_forget_entry_hex(id_hex)) {
+        httpd_resp_set_status(req, "404 Not Found");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Passport entry not found\"}");
+    }
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
+static esp_err_t handle_post_passport_reset(httpd_req_t *req)
+{
+    bogpass_reset_identity();
+    audio_play_sfx(SFX_POP, 0.90f, 0.55f);
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
@@ -1072,7 +1234,7 @@ void web_server_start(void)
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
-    cfg.max_uri_handlers = 28;
+    cfg.max_uri_handlers = 32;
     cfg.recv_wait_timeout = 15;
     cfg.send_wait_timeout = 15;
     cfg.lru_purge_enable = true;
@@ -1092,6 +1254,9 @@ void web_server_start(void)
         { .uri = "/api/settings",      .method = HTTP_POST, .handler = handle_post_settings },
         { .uri = "/api/launch",        .method = HTTP_POST, .handler = handle_post_launch },
         { .uri = "/api/find",          .method = HTTP_POST, .handler = handle_post_find },
+        { .uri = "/api/passport",        .method = HTTP_GET,  .handler = handle_get_passport },
+        { .uri = "/api/passport/forget", .method = HTTP_POST, .handler = handle_post_passport_forget },
+        { .uri = "/api/passport/reset",  .method = HTTP_POST, .handler = handle_post_passport_reset },
         { .uri = "/api/design/export", .method = HTTP_GET,  .handler = handle_get_design_export },
         { .uri = "/api/design/import", .method = HTTP_POST, .handler = handle_post_design_import },
         { .uri = "/api/wifi/scan",     .method = HTTP_GET,  .handler = handle_get_wifi_scan },

@@ -16,6 +16,7 @@ bool bog_capture_frame_rgb565_scaled(uint16_t *dst_rgb565, int dst_sz, uint32_t 
 void usb_cap_send_bmp(void);
 void usb_cap_send_jpeg(int quality);
 void usb_cap_stream_jpeg(int quality, int target_fps, int stream_size);
+bool usb_cap_is_streaming(void);
 
 #ifdef __cplusplus
 }

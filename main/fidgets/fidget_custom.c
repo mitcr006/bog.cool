@@ -3,6 +3,7 @@
 #include "core/haptics.h"
 #include "core/storage.h"
 #include "audio/audio_engine.h"
+#include "esp_attr.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,7 +52,7 @@ typedef struct {
     uint8_t color_idx;
 } c_string_t;
 
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     int slot;
     bog_custom_fidget_t spec;
     gfx_color_t c1, c2, bg;

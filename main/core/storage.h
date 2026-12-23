@@ -16,6 +16,8 @@ extern "C" {
 #define BOG_MAX_CUSTOM          8
 #define BOG_GOLD_BUBBLES_ID     (BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM)     /* 40 */
 #define BOG_MAX_FIDGETS         (BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM + 1) /* 41 */
+#define BOG_MAX_FAVOURITES      12
+#define BOGPASS_NICK_MAX        12
 
 #define BOG_UNLOCK_STAR_FACE    (1U << 0)  /* 1,000 total taps */
 #define BOG_UNLOCK_GOLD_BUBBLES (1U << 1)  /* 5,000 total taps */
@@ -106,8 +108,14 @@ typedef struct {
 
     bool haptics_enabled;
     uint8_t haptics_intensity;
+    bool button_control;
+    bool bogpass_enabled;
+    uint8_t bog_id[16];
+    char bogpass_nick[BOGPASS_NICK_MAX + 1];
     uint8_t fidget_order[BOG_MAX_FIDGETS];
     uint64_t fidget_enabled_mask;
+    uint64_t fidget_fav_mask;
+    uint16_t fidget_plays[BOG_MAX_FIDGETS];
 
     bog_custom_fidget_t custom[BOG_MAX_CUSTOM];
 } bog_config_t;
@@ -120,6 +128,8 @@ uint32_t storage_accent_hex_for(uint8_t idx);
 void storage_set_last_fidget(int32_t idx);
 void storage_set_flappy_best(int32_t best);
 uint32_t storage_inc_total_fidgets(void);
+void storage_record_fidget_play(int canonical_id);
+int  storage_get_most_played_fidget_id(void);
 
 bool     storage_has_unlock(uint32_t flag);
 uint32_t storage_record_interaction(uint32_t current_day);
@@ -128,7 +138,14 @@ void     storage_flush_stats(void);
 
 void storage_set_prefs(uint8_t volume, uint8_t brightness, uint8_t accent_idx, bool muted, uint8_t sleep_mode);
 void storage_set_haptics(bool enabled, uint8_t intensity);
+void storage_set_button_control(bool enabled);
+void storage_set_bogpass_enabled(bool enabled);
+bool storage_validate_bogpass_nick(const char *nick, char *err_buf, size_t err_sz);
+bool storage_set_bogpass_nick(const char *nick);
+void storage_regen_bog_id(void);
 void storage_set_fidget_layout(const uint8_t *order, int count, uint64_t enabled_mask);
+void storage_set_fidget_layout_ex(const uint8_t *order, int count, uint64_t enabled_mask,
+                                  bool has_fav_mask, uint64_t fav_mask);
 void storage_reset_fidget_layout(void);
 
 void storage_clamp_custom(bog_custom_fidget_t *c);

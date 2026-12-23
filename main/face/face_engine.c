@@ -213,6 +213,16 @@ void face_impulse(float sx, float sy, bool spawn_sparkles)
     }
 }
 
+void face_poke(void)
+{
+    bool star_unlocked = storage_has_unlock(BOG_UNLOCK_STAR_FACE);
+    face_expr_t joy = (star_unlocked && (rand() % 4 == 0)) ? FACE_STAR_EYES : FACE_VERY_HAPPY;
+    face_set_expr(joy, 1.6f);
+    face_impulse(1.12f, 0.88f, true);
+    audio_play_sfx(SFX_GIGGLE, 1.0f, 0.85f);
+    haptics_play(HAPTIC_POP);
+}
+
 void face_set_expr(face_expr_t expr, float hold_seconds)
 {
     if (expr < 0 || expr >= FACE_EXPR_COUNT) expr = FACE_NEUTRAL;
@@ -266,6 +276,28 @@ void face_trigger_wake_sequence(void)
     audio_play_sfx(SFX_SURPRISED, 1.05f, 0.8f);
 }
 
+void face_trigger_bogpass_awake(void)
+{
+    /* Surprised -> delighted 2-stage BogPass meeting moment */
+    s_face.sleepy_mode = false;
+    s_face.wake_stage = 2;
+    s_face.wake_timer = 0.55f;
+    face_set_expr(FACE_SURPRISED, 0.65f);
+    face_impulse(0.88f, 1.15f, true);
+    face_show_glyph(FACE_GLYPH_MET_BOG, 3.4f, 0);
+}
+
+void face_trigger_bogpass_wake(void)
+{
+    /* Wake-from-sleep reveal: delighted expression + "met a Bog!" glyph banner */
+    s_face.sleepy_mode = false;
+    s_face.wake_stage = 0;
+    s_face.wake_timer = 0.0f;
+    face_set_expr(FACE_VERY_HAPPY, 3.0f);
+    face_impulse(1.12f, 0.89f, true);
+    face_show_glyph(FACE_GLYPH_MET_BOG, 3.8f, 0);
+}
+
 void face_show_glyph(face_glyph_t glyph, float duration_s, int param)
 {
     s_face.glyph = glyph;
@@ -277,13 +309,20 @@ void face_tick(float dt, const bog_input_t *in, bool allow_touch_reactions)
 {
     s_face.time_s += dt;
 
-    /* Wake sequence: surprised -> happy -> neutral */
+    /* Wake / BogPass 2-stage sequences */
     if (s_face.wake_stage == 1) {
         s_face.wake_timer -= dt;
         if (s_face.wake_timer <= 0.0f) {
             s_face.wake_stage = 0;
             face_set_expr(FACE_HAPPY, 1.4f);
             face_impulse(1.08f, 0.94f, true);
+        }
+    } else if (s_face.wake_stage == 2) {
+        s_face.wake_timer -= dt;
+        if (s_face.wake_timer <= 0.0f) {
+            s_face.wake_stage = 0;
+            face_set_expr(FACE_VERY_HAPPY, 2.6f);
+            face_impulse(1.14f, 0.88f, true);
         }
     }
 
@@ -721,5 +760,11 @@ void face_render(gfx_ctx_t *g)
         int dots = 1 + ((int)(s_face.time_s * 2.5f) % 3);
         const char *el = (dots == 1) ? "." : (dots == 2 ? ".." : "...");
         gfx_draw_text(g, GFX_CX - (int)strlen(el) * 9, 390, el, 3, gfx_hex(0x818CF8));
+    } else if (s_face.glyph == FACE_GLYPH_MET_BOG) {
+        const char *msg = "MET A BOG!";
+        int tw = (int)strlen(msg) * 12;
+        int bw = tw + 30;
+        gfx_fill_rrect_a(g, GFX_CX - bw * 0.5f, 382.0f, (float)bw, 32.0f, 16.0f, gfx_hex(0x0D1726), 235);
+        gfx_draw_text(g, GFX_CX - tw / 2, 391, msg, 2, accent);
     }
 }

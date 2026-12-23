@@ -29,7 +29,8 @@ typedef enum {
 typedef enum {
     FACE_GLYPH_NONE = 0,
     FACE_GLYPH_LOW_BATTERY,
-    FACE_GLYPH_ZZZ
+    FACE_GLYPH_ZZZ,
+    FACE_GLYPH_MET_BOG
 } face_glyph_t;
 
 void face_init(void);
@@ -40,10 +41,13 @@ face_expr_t face_get_resting_expr(void);
 
 /* Visual haptic-substitute micro-reaction (squash + sparkle particles) */
 void face_impulse(float squash_x, float squash_y, bool spawn_sparkles);
+void face_poke(void);
 
-/* Sleep / wake / battery hooks */
+/* Sleep / wake / battery / BogPass hooks */
 void face_set_sleepy_mode(bool sleepy);
 void face_trigger_wake_sequence(void);
+void face_trigger_bogpass_awake(void);
+void face_trigger_bogpass_wake(void);
 void face_show_glyph(face_glyph_t glyph, float duration_s, int param);
 
 /* Per-frame update & draw */

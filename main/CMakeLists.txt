@@ -11,6 +11,7 @@ idf_component_register(
         "core/settings.c"
         "core/wifi_screen.c"
         "core/usb_cap.c"
+        "core/bogpass.c"
         "core/nav.c"
         "face/face_engine.c"
         "audio/audio_engine.c"

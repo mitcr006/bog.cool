@@ -19,6 +19,11 @@ const fidget_desc_t *fidget_catalogue_get_active(int active_idx);
 int fidget_catalogue_active_id(int active_idx);
 int fidget_catalogue_find_active_slot(int canonical_id);
 
+/* Favourites cycle (Studio order, enabled starred fidgets capped at 12; falls back to all enabled) */
+int fidget_catalogue_cycle_count(void);
+int fidget_catalogue_cycle_id(int cycle_idx);
+int fidget_catalogue_find_cycle_slot(int canonical_id);
+
 #ifdef __cplusplus
 }
 #endif

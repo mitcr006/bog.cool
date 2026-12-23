@@ -1,6 +1,7 @@
 /* 14. Kinetic Sand — cellular granular stacking with IMU tilt & shaker SFX */
 #include "fidgets/fidget.h"
 #include "audio/audio_engine.h"
+#include "esp_attr.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +13,7 @@
 #define SAND_CY   (SAND_H / 2)
 #define SAND_R2   (54 * 54)
 
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     uint8_t grid[SAND_H][SAND_W]; /* 0=empty, 1..6=warm sand color index */
     float hue_shift;
     float sfx_timer;

@@ -23,6 +23,7 @@
 #include "web/wifi_prov.h"
 #include "web/ota_mgr.h"
 #include "core/usb_cap.h"
+#include "core/bogpass.h"
 
 static const char *TAG = "bog_main";
 
@@ -210,7 +211,7 @@ static void bog_render_task(void *arg)
 
         const bog_power_status_t *pwr = power_get_status();
         if (pwr->sleep_state == PWR_DISPLAY_OFF) {
-            vTaskDelay(pdMS_TO_TICKS(50));
+            vTaskDelay(pdMS_TO_TICKS(15));
             last_us = esp_timer_get_time();
             continue;
         }
@@ -320,6 +321,7 @@ void app_main(void)
     haptics_init();
     nav_init();
     wifi_prov_init();
+    bogpass_init();
     ota_mgr_confirm_boot();
 
     audio_play_sfx(SFX_READY, 1.0f, 0.70f);

@@ -21,6 +21,12 @@
 static uint8_t s_lut5[32];
 static uint8_t s_lut6[64];
 static bool    s_luts_ready = false;
+static volatile bool s_streaming = false;
+
+bool usb_cap_is_streaming(void)
+{
+    return s_streaming;
+}
 
 static void ensure_luts(void)
 {
@@ -84,7 +90,7 @@ static void ensure_usb_driver(void)
 {
     if (!usb_serial_jtag_is_driver_installed()) {
         usb_serial_jtag_driver_config_t ucfg = {
-            .tx_buffer_size = 16384,
+            .tx_buffer_size = 8192,
             .rx_buffer_size = 512,
         };
         if (usb_serial_jtag_driver_install(&ucfg) == ESP_OK) {
@@ -164,9 +170,11 @@ void usb_cap_send_bmp(void)
     encode_bmp24(raw, bmp);
     free(raw);
 
+    s_streaming = true;
     usb_binary_begin();
     usb_write_frame('B', bmp, CAP_BMP_SIZE);
     usb_binary_end();
+    s_streaming = false;
 
     free(bmp);
 }
@@ -208,9 +216,11 @@ void usb_cap_send_jpeg(int quality)
     if (bog_capture_frame_rgb565(raw, 300) &&
         jpeg_enc_process(jenc, (const uint8_t *)raw, (int)raw_bytes, out, CAP_JPEG_MAX, &out_len) == JPEG_ERR_OK &&
         out_len > 0) {
-        usb_binary_begin();
+        s_streaming = true;
+    usb_binary_begin();
         usb_write_frame('J', out, (uint32_t)out_len);
         usb_binary_end();
+    s_streaming = false;
     } else {
         printf("ERR: CAPTURE_FAILED\n");
     }
@@ -259,6 +269,7 @@ void usb_cap_stream_jpeg(int quality, int target_fps, int stream_size)
         return;
     }
 
+    s_streaming = true;
     usb_binary_begin();
 
     int64_t sum_cap_us = 0, sum_enc_us = 0, sum_tx_us = 0;
@@ -303,6 +314,7 @@ void usb_cap_stream_jpeg(int quality, int target_fps, int stream_size)
     }
 
     usb_binary_end();
+    s_streaming = false;
 
     if (frame_cnt > 0) {
         ESP_LOGI("usb_cap", "Stream %dx%d: %d frames | avg cap=%.1fms enc=%.1fms tx=%.1fms",

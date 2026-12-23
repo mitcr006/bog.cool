@@ -4,6 +4,7 @@
 #include "core/gfx.h"
 #include "bsp/esp-bsp.h"
 #include "driver/gpio.h"
+#include "esp_timer.h"
 #include "esp_log.h"
 #include <math.h>
 #include <string.h>
@@ -37,9 +38,29 @@ static float s_shake_energy = 0.0f;
 static float s_imu_timer = 0.0f;
 static float s_ax = 0.0f, s_ay = 0.0f, s_az = 9.81f;
 
-/* BOOT button debounce */
-static bool s_boot_down = false;
-static float s_boot_hold_s = 0.0f;
+/* BOOT button (GPIO0) debouncer + single/double/long pattern detector */
+#define BOOT_DEBOUNCE_MS    30LL
+#define BOOT_DOUBLE_WIN_MS  350LL
+#define BOOT_LONG_HOLD_MS   600LL
+
+static bool    s_boot_raw_prev = false;
+static int64_t s_boot_raw_change_ms = 0;
+static bool    s_boot_stable = false;
+static bool    s_boot_ignore_until_up = false;
+static bool    s_boot_suppressed = false;
+static int64_t s_boot_press_ms = 0;
+static bool    s_boot_long_fired = false;
+static bool    s_boot_pending_single = false;
+static int64_t s_boot_pending_since_ms = 0;
+static bool    s_boot_in_second_press = false;
+
+void input_suppress_boot_press(void)
+{
+    s_boot_suppressed = true;
+    s_boot_long_fired = true;
+    s_boot_pending_single = false;
+    s_boot_in_second_press = false;
+}
 
 void input_init(void)
 {
@@ -52,6 +73,16 @@ void input_init(void)
         .intr_type = GPIO_INTR_DISABLE,
     };
     gpio_config(&io);
+    int64_t now_ms = esp_timer_get_time() / 1000LL;
+    bool initial_down = (gpio_get_level(BOOT_GPIO) == 0);
+    s_boot_raw_prev = initial_down;
+    s_boot_stable = initial_down;
+    s_boot_raw_change_ms = now_ms;
+    s_boot_ignore_until_up = initial_down;
+    s_boot_suppressed = false;
+    s_boot_long_fired = false;
+    s_boot_pending_single = false;
+    s_boot_in_second_press = false;
 
     /* QMI8658 IMU on shared I2C bus (0x6B) */
     i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
@@ -206,22 +237,77 @@ void input_poll(float dt, bog_input_t *out)
     out->tilt_y  = s_tilt_y;
     out->face_down = (s_az < -7.6f);
 
-    /* 3. BOOT button (short press = return to Face) */
-    bool boot_now = (gpio_get_level(BOOT_GPIO) == 0);
-    if (boot_now) {
-        if (!s_boot_down) {
-            s_boot_down = true;
-            s_boot_hold_s = 0.0f;
+    /* 3. BOOT button (GPIO0): 30 ms debounce + single (350 ms) / double / long (600 ms) detector */
+    int64_t now_ms = esp_timer_get_time() / 1000LL;
+    bool boot_raw = (gpio_get_level(BOOT_GPIO) == 0);
+    if (boot_raw != s_boot_raw_prev) {
+        s_boot_raw_prev = boot_raw;
+        s_boot_raw_change_ms = now_ms;
+    }
+
+    bool boot_pressed_edge = false;
+    bool boot_released_edge = false;
+    if (boot_raw != s_boot_stable && (now_ms - s_boot_raw_change_ms) >= BOOT_DEBOUNCE_MS) {
+        s_boot_stable = boot_raw;
+        if (s_boot_stable) {
+            boot_pressed_edge = true;
         } else {
-            s_boot_hold_s += dt;
+            boot_released_edge = true;
         }
-        out->any_activity = true;
-    } else if (s_boot_down) {
-        if (s_boot_hold_s >= 0.03f) {
-            out->boot_short_press = true;
+    }
+
+    if (s_boot_ignore_until_up) {
+        if (!s_boot_stable) {
+            s_boot_ignore_until_up = false;
         }
-        s_boot_down = false;
-        s_boot_hold_s = 0.0f;
+    } else {
+        if (boot_pressed_edge) {
+            s_boot_suppressed = false;
+            s_boot_press_ms = now_ms;
+            s_boot_long_fired = false;
+            out->boot_down_edge = true;
+            out->any_activity = true;
+            if (s_boot_pending_single) {
+                /* Second press arrived within 350 ms window */
+                s_boot_pending_single = false;
+                s_boot_in_second_press = true;
+            } else {
+                s_boot_in_second_press = false;
+            }
+        }
+
+        if (s_boot_stable) {
+            out->any_activity = true;
+            if (!s_boot_suppressed && !s_boot_long_fired &&
+                (now_ms - s_boot_press_ms) >= BOOT_LONG_HOLD_MS) {
+                /* Fires immediately on reaching 600 ms, not on release */
+                s_boot_long_fired = true;
+                s_boot_pending_single = false;
+                s_boot_in_second_press = false;
+                out->boot_long_press = true;
+            }
+        } else if (boot_released_edge) {
+            out->any_activity = true;
+            if (!s_boot_suppressed && !s_boot_long_fired) {
+                out->boot_short_press = true; /* legacy mode: immediate short-press release */
+                if (s_boot_in_second_press) {
+                    s_boot_in_second_press = false;
+                    out->boot_double_press = true;
+                } else {
+                    s_boot_pending_single = true;
+                    s_boot_pending_since_ms = now_ms;
+                }
+            }
+            s_boot_suppressed = false;
+            s_boot_long_fired = false;
+            s_boot_in_second_press = false;
+        }
+
+        if (s_boot_pending_single && !s_boot_stable &&
+            (now_ms - s_boot_pending_since_ms) >= BOOT_DOUBLE_WIN_MS) {
+            s_boot_pending_single = false;
+            out->boot_single_press = true;
+        }
     }
 
     /* 4. AXP2101 power key */
