@@ -13,6 +13,7 @@ esp_err_t display_hw_init(void);
 void display_hw_blit_full(const uint16_t *fb);
 
 void display_hw_set_brightness(int pct);
+void display_hw_set_panel_sleep(bool sleep);
 bool hw_i2c_lock(uint32_t timeout_ms);
 void hw_i2c_unlock(void);
 

@@ -1,0 +1,10 @@
+menu "Bog Hardware Options"
+
+    config BOG_PULSE_HARDWARE
+        bool "Pulse edition (haptic motor fitted on GPIO17)"
+        default n
+        help
+            Enable this on Bog Pulse hardware units with a haptic motor fitted
+            on GPIO17. Leave disabled on Bog Classic units.
+
+endmenu

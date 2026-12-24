@@ -279,9 +279,32 @@ void haptics_init(void)
     ensure_hw_ready();
 }
 
+bool haptics_is_fitted(void)
+{
+#ifdef CONFIG_BOG_PULSE_HARDWARE
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool haptics_available(void)
 {
     return s_enabled;
+}
+
+void haptics_play_test_click(void)
+{
+    if (!haptics_is_fitted() && !s_enabled) return;
+    ensure_hw_ready();
+    bool was_enabled = s_enabled;
+    s_enabled = true;
+    haptics_play(HAPTIC_CLICK);
+    if (!was_enabled) {
+        /* Leave user toggle state intact if they only tapped "Try it" before toggling on */
+        vTaskDelay(pdMS_TO_TICKS(45));
+        s_enabled = false;
+    }
 }
 
 void haptics_play_scaled(HapticEffect e, float scale)

@@ -16,7 +16,8 @@ typedef enum {
     APP_MODE_OTA,
     APP_MODE_AUTH,
     APP_MODE_FIND,
-    APP_MODE_GRID
+    APP_MODE_GRID,
+    APP_MODE_TUTORIAL
 } app_mode_t;
 
 void nav_init(void);
@@ -31,7 +32,16 @@ void nav_request_ota_screen(void);
 void nav_request_auth_screen(void);
 void nav_request_auth_dismiss(void);
 void nav_request_find_start(void);
+typedef enum {
+    ONB_CUE_NONE = 0,
+    ONB_CUE_WELCOME,
+    ONB_CUE_WIFI_OK,
+    ONB_CUE_DONE
+} onboarding_cue_t;
+
 void nav_request_grid_open(void);
+void nav_request_tutorial_start(void);
+void nav_request_onboarding_cue(onboarding_cue_t cue);
 bool nav_is_finding(void);
 void nav_show_toast(const char *msg, float duration_s);
 

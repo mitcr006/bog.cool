@@ -197,13 +197,20 @@ bool settings_tick(float dt, const bog_input_t *in)
                 return true;
             }
         }
-        /* DONE pill */
-        else if (in->touch_y >= 384.0f && in->touch_y <= 434.0f &&
-                 in->touch_x >= 148.0f && in->touch_x <= 318.0f) {
-            if (s.dirty) apply_live(true);
-            audio_play_sfx(SFX_POP, 0.95f, 0.70f);
-            haptics_play(HAPTIC_CLICK);
-            return false;
+        /* Bottom TOUR + DONE pills */
+        else if (in->touch_y >= 384.0f && in->touch_y <= 434.0f) {
+            if (in->touch_x >= 110.0f && in->touch_x <= 226.0f) {
+                if (s.dirty) apply_live(true);
+                nav_request_tutorial_start();
+                audio_play_sfx(SFX_POP, 1.10f, 0.70f);
+                haptics_play(HAPTIC_CLICK);
+                return true;
+            } else if (in->touch_x >= 238.0f && in->touch_x <= 356.0f) {
+                if (s.dirty) apply_live(true);
+                audio_play_sfx(SFX_POP, 0.95f, 0.70f);
+                haptics_play(HAPTIC_CLICK);
+                return false;
+            }
         }
     }
 
@@ -324,9 +331,12 @@ void settings_render(gfx_ctx_t *g)
     gfx_draw_text(g, 310 - (int)strlen(w_lbl) * 6, (int)TOGGLE_R2_Y - 7, w_lbl, 2,
                   ap_on ? gfx_hex(0xFFD166) : gfx_hex(0xF8FAFC));
 
-    /* Bottom DONE pill */
-    gfx_fill_rrect(g, GFX_CX - 62, DONE_Y - 19, 124, 38, 19, accent);
-    gfx_draw_text(g, GFX_CX - 24, (int)DONE_Y - 7, "DONE", 2, gfx_hex(0x060911));
+    /* Bottom TOUR + DONE pills */
+    gfx_fill_rrect(g, 114, DONE_Y - 19, 108, 38, 19, gfx_hex(0x162234));
+    gfx_draw_text(g, 168 - 24, (int)DONE_Y - 7, "TOUR", 2, gfx_hex(0xF8FAFC));
+
+    gfx_fill_rrect(g, 244, DONE_Y - 19, 108, 38, 19, accent);
+    gfx_draw_text(g, 298 - 24, (int)DONE_Y - 7, "DONE", 2, gfx_hex(0x060911));
 
     g->offset_y -= (int16_t)roundf(s.jolt_y);
 }

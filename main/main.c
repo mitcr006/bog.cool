@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
+#include "esp_app_desc.h"
 #include "nvs_flash.h"
 
 #include "core/display_hw.h"
@@ -24,6 +25,7 @@
 #include "web/ota_mgr.h"
 #include "core/usb_cap.h"
 #include "core/bogpass.h"
+#include "core/boot_logo.h"
 
 static const char *TAG = "bog_main";
 
@@ -266,6 +268,62 @@ static void bog_render_task(void *arg)
     }
 }
 
+static void render_boot_logo(uint16_t *fb)
+{
+    memset(fb, 0, (size_t)GFX_W * GFX_H * sizeof(uint16_t));
+    const int ox = (GFX_W - BOOT_LOGO_W) / 2;
+    const int oy = (GFX_H - BOOT_LOGO_H) / 2 - 4;
+    const uint8_t gr = (BOOT_LOGO_GREEN_HEX >> 16) & 0xFF;
+    const uint8_t gg = (BOOT_LOGO_GREEN_HEX >> 8) & 0xFF;
+    const uint8_t gb = BOOT_LOGO_GREEN_HEX & 0xFF;
+
+    for (int y = 0; y < BOOT_LOGO_H; y++) {
+        uint16_t *dst = fb + (size_t)(oy + y) * GFX_W + ox;
+        const uint8_t *src = s_boot_logo_data + (size_t)y * BOOT_LOGO_W;
+        for (int x = 0; x < BOOT_LOGO_W; x++) {
+            uint8_t v = src[x];
+            uint8_t a = v & 0x7F;
+            if (a == 0) continue;
+            if (v & 0x80) {
+                dst[x] = gfx_rgb((uint8_t)((gr * a) / 127),
+                                 (uint8_t)((gg * a) / 127),
+                                 (uint8_t)((gb * a) / 127));
+            } else {
+                uint8_t c = (uint8_t)((255 * a) / 127);
+                dst[x] = gfx_rgb(c, c, c);
+            }
+        }
+    }
+
+    /* Small subtle firmware version tag centered near bottom of bezel */
+    const esp_app_desc_t *app = esp_app_get_description();
+    char ver_str[40];
+    if (app && app->version[0]) {
+        if (app->version[0] == 'V' || app->version[0] == 'v') {
+            snprintf(ver_str, sizeof(ver_str), "%.31s", app->version);
+        } else {
+            snprintf(ver_str, sizeof(ver_str), "V%.31s", app->version);
+        }
+    } else {
+        snprintf(ver_str, sizeof(ver_str), "V1.0.0");
+    }
+    gfx_ctx_t g = { .fb = fb, .offset_x = 0, .offset_y = 0 };
+    int scale = 2;
+    int tw = (int)strlen(ver_str) * 6 * scale - scale;
+    gfx_draw_text(&g, GFX_CX - tw / 2, 396, ver_str, scale, gfx_hex(0x64748B));
+}
+
+static void ramp_brightness(int from_pct, int to_pct, int steps, int step_ms)
+{
+    for (int i = 1; i <= steps; i++) {
+        float t = (float)i / (float)steps;
+        float e = t * t * (3.0f - 2.0f * t);
+        int b = (int)lroundf((float)from_pct + (float)(to_pct - from_pct) * e);
+        display_hw_set_brightness(b);
+        vTaskDelay(pdMS_TO_TICKS(step_ms));
+    }
+}
+
 void app_main(void)
 {
     int64_t boot_t0 = esp_timer_get_time();
@@ -302,17 +360,16 @@ void app_main(void)
     /* Bring up CO5300 at 80 MHz QSPI + GPIO13 TE + CST9217 touch (no LVGL white screen!) */
     ESP_ERROR_CHECK(display_hw_init());
 
-    /* Render & blit initial Bog face BEFORE turning brightness on (zero flash, < 1.2s boot!) */
-    face_init();
-    face_set_expr(FACE_HAPPY, 1.4f);
-    gfx_ctx_t init_g = { .fb = s_fb[0], .offset_x = 0, .offset_y = 0 };
-    face_render(&init_g);
+    /* Show crisp 'bog.' boot logo immediately while brightness ramps smoothly from 0 */
+    int target_bright = storage_get()->brightness;
+    render_boot_logo(s_fb[0]);
     display_hw_blit_full(s_fb[0]);
-    display_hw_set_brightness(storage_get()->brightness);
+    ramp_brightness(0, target_bright, 18, 20);
+    int64_t logo_shown_us = esp_timer_get_time();
+    ESP_LOGI(TAG, "Boot logo visible in %lld ms", (logo_shown_us - boot_t0) / 1000);
 
-    ESP_LOGI(TAG, "Face visible in %lld ms", (esp_timer_get_time() - boot_t0) / 1000);
-
-    /* Bring up remaining hardware & subsystems */
+    /* Bring up remaining hardware & subsystems while the boot logo is on screen */
+    face_init();
     power_init();
     input_init();
     audio_init();
@@ -324,7 +381,22 @@ void app_main(void)
     bogpass_init();
     ota_mgr_confirm_boot();
 
+    /* Keep boot logo up for ~3.5 s total (artificial splash hold including init time) */
+    const int64_t hold_us = 3500000LL;
+    int64_t elapsed_us = esp_timer_get_time() - logo_shown_us;
+    if (elapsed_us < hold_us) {
+        vTaskDelay(pdMS_TO_TICKS((uint32_t)((hold_us - elapsed_us) / 1000LL)));
+    }
+
+    /* Smooth fade out -> swap to happy Bog face -> fade in with ready chime */
+    ramp_brightness(target_bright, 0, 14, 20);
+    face_set_expr(FACE_HAPPY, 1.4f);
+    gfx_ctx_t init_g = { .fb = s_fb[0], .offset_x = 0, .offset_y = 0 };
+    face_render(&init_g);
+    display_hw_blit_full(s_fb[0]);
     audio_play_sfx(SFX_READY, 1.0f, 0.70f);
+    ramp_brightness(0, target_bright, 12, 18);
+    ESP_LOGI(TAG, "Face visible in %lld ms", (esp_timer_get_time() - boot_t0) / 1000);
 
     s_blit_ready  = xSemaphoreCreateBinary();
     s_blit_done   = xSemaphoreCreateBinary();

@@ -38,6 +38,7 @@ const bog_power_status_t *power_get_status(void);
 void power_wake_now(void);
 void power_set_find_active(bool active);
 void power_shutdown_now(void);
+void power_dump_axp_regs(void);
 uint32_t power_get_current_day(void);
 void power_sync_rtc_from_system(void);
 

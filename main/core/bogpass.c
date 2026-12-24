@@ -78,14 +78,38 @@ typedef struct __attribute__((packed)) {
     uint8_t  reserved;        /* 0 */
     uint8_t  bog_id[16];      /* random v4 UUID, tied to nothing */
     uint16_t meet_count;      /* LE total unique Bogs met */
-    uint8_t  nick_len;        /* 0..12 */
+    uint8_t  nick_len;        /* 0..16 */
     uint8_t  fav_len;         /* 0..15 */
-    char     nickname[12];    /* printable ASCII 0x20..0x7E */
+    char     nickname[16];    /* printable ASCII 0x20..0x7E */
     char     fav_fidget[15];  /* printable ASCII 0x20..0x7E */
     uint8_t  pad;             /* 0 */
 } bogpass_wire_t;
 
-_Static_assert(sizeof(bogpass_wire_t) == 52, "bogpass_wire_t size must be 52 bytes");
+_Static_assert(sizeof(bogpass_wire_t) == 56, "bogpass_wire_t size must be 56 bytes");
+
+typedef struct __attribute__((packed)) {
+    uint8_t  magic[2];
+    uint8_t  proto;
+    uint8_t  reserved;
+    uint8_t  bog_id[16];
+    uint16_t meet_count;
+    uint8_t  nick_len;
+    uint8_t  fav_len;
+    char     nickname[12];
+    char     fav_fidget[15];
+    uint8_t  pad;
+} bogpass_wire_v1_legacy_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t  bog_id[16];
+    char     nickname[13];
+    char     fav_fidget[16];
+    uint32_t first_met_ts;
+    uint32_t last_met_ts;
+    uint16_t meet_count;
+    uint16_t peer_total_met;
+    uint8_t  reserved[3];
+} bogpass_entry_legacy_t;
 
 typedef struct {
     bool      used;
@@ -138,9 +162,9 @@ static bool              s_first_scan_done = false;
 
 /* Pending reveal state for nav_tick */
 static bool              s_awake_reveal_pending = false;
-static char              s_awake_reveal_nick[13];
+static char              s_awake_reveal_nick[17];
 static bool              s_sleep_reveal_pending = false;
-static char              s_sleep_reveal_nick[13];
+static char              s_sleep_reveal_nick[17];
 
 /* Forward declarations */
 static int  bp_gap_event(struct ble_gap_event *ev, void *arg);
@@ -270,20 +294,37 @@ static void passport_load_nvs_locked(void)
         if (cnt > BOGPASS_MAX_ENTRIES) cnt = BOGPASS_MAX_ENTRIES;
         int n0 = (cnt > BP_CHUNK_SIZE) ? BP_CHUNK_SIZE : (int)cnt;
         int n1 = (cnt > BP_CHUNK_SIZE) ? ((int)cnt - BP_CHUNK_SIZE) : 0;
-        size_t len0 = (size_t)n0 * sizeof(bogpass_entry_t);
-        bool ok = (nvs_get_blob(h, "bp_0", &s_entries[0], &len0) == ESP_OK &&
-                   len0 == (size_t)n0 * sizeof(bogpass_entry_t));
-        if (ok && n1 > 0) {
-            size_t len1 = (size_t)n1 * sizeof(bogpass_entry_t);
-            ok = (nvs_get_blob(h, "bp_1", &s_entries[BP_CHUNK_SIZE], &len1) == ESP_OK &&
-                  len1 == (size_t)n1 * sizeof(bogpass_entry_t));
-        }
-        if (ok) {
-            s_entry_count = (int)cnt;
-            /* Sanitize strings loaded from flash */
+        size_t len0 = 0;
+        if (nvs_get_blob(h, "bp_0", NULL, &len0) == ESP_OK) {
+            if (len0 == (size_t)n0 * sizeof(bogpass_entry_t)) {
+                bool ok = (nvs_get_blob(h, "bp_0", &s_entries[0], &len0) == ESP_OK);
+                if (ok && n1 > 0) {
+                    size_t len1 = (size_t)n1 * sizeof(bogpass_entry_t);
+                    ok = (nvs_get_blob(h, "bp_1", &s_entries[BP_CHUNK_SIZE], &len1) == ESP_OK &&
+                          len1 == (size_t)n1 * sizeof(bogpass_entry_t));
+                }
+                if (ok) s_entry_count = (int)cnt;
+            } else if (len0 == (size_t)n0 * sizeof(bogpass_entry_legacy_t)) {
+                bogpass_entry_legacy_t *leg = malloc(len0);
+                if (leg && nvs_get_blob(h, "bp_0", leg, &len0) == ESP_OK) {
+                    for (int i = 0; i < n0; i++) {
+                        memcpy(s_entries[i].bog_id, leg[i].bog_id, 16);
+                        leg[i].nickname[12] = '\0';
+                        leg[i].fav_fidget[15] = '\0';
+                        strlcpy(s_entries[i].nickname, leg[i].nickname, sizeof(s_entries[i].nickname));
+                        strlcpy(s_entries[i].fav_fidget, leg[i].fav_fidget, sizeof(s_entries[i].fav_fidget));
+                        s_entries[i].first_met_ts   = leg[i].first_met_ts;
+                        s_entries[i].last_met_ts    = leg[i].last_met_ts;
+                        s_entries[i].meet_count     = leg[i].meet_count;
+                        s_entries[i].peer_total_met = leg[i].peer_total_met;
+                    }
+                    s_entry_count = n0;
+                }
+                free(leg);
+            }
             for (int i = 0; i < s_entry_count; i++) {
-                s_entries[i].nickname[12] = '\0';
-                s_entries[i].fav_fidget[15] = '\0';
+                s_entries[i].nickname[BOGPASS_NICK_MAX] = '\0';
+                s_entries[i].fav_fidget[BOGPASS_FAV_MAX] = '\0';
             }
         }
     }
@@ -395,10 +436,28 @@ static void build_local_wire(bogpass_wire_t *w)
 
 static bool validate_peer_wire(const uint8_t *buf, size_t len, bogpass_wire_t *out)
 {
-    if (!buf || !out || len != sizeof(bogpass_wire_t)) return false;
+    if (!buf || !out) return false;
 
     bogpass_wire_t w;
-    memcpy(&w, buf, sizeof(w));
+    memset(&w, 0, sizeof(w));
+    if (len == sizeof(bogpass_wire_t)) {
+        memcpy(&w, buf, sizeof(w));
+    } else if (len == sizeof(bogpass_wire_v1_legacy_t)) {
+        bogpass_wire_v1_legacy_t leg;
+        memcpy(&leg, buf, sizeof(leg));
+        w.magic[0]   = leg.magic[0];
+        w.magic[1]   = leg.magic[1];
+        w.proto      = leg.proto;
+        w.reserved   = leg.reserved;
+        memcpy(w.bog_id, leg.bog_id, 16);
+        w.meet_count = leg.meet_count;
+        w.nick_len   = (leg.nick_len <= 12) ? leg.nick_len : 12;
+        w.fav_len    = leg.fav_len;
+        memcpy(w.nickname, leg.nickname, 12);
+        memcpy(w.fav_fidget, leg.fav_fidget, 15);
+    } else {
+        return false;
+    }
 
     if (w.magic[0] != BP_WIRE_MAGIC_0 || w.magic[1] != BP_WIRE_MAGIC_1) return false;
     /* Protocol version 1; ignore peers on a newer major version beyond greeting-only */
@@ -430,7 +489,7 @@ static bool record_meeting(const bogpass_wire_t *peer, const uint8_t *peer_ephem
         return false;
     }
 
-    char nick[13];
+    char nick[BOGPASS_NICK_MAX + 1];
     if (peer->nick_len > 0) {
         memcpy(nick, peer->nickname, peer->nick_len);
         nick[peer->nick_len] = '\0';

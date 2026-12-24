@@ -22,9 +22,11 @@ typedef enum {
 } HapticEffect;
 
 void haptics_init(void);                      /* call once at boot, after NVS load */
+bool haptics_is_fitted(void);                 /* true on Pulse units (motor fitted), false on Classic */
 bool haptics_available(void);                 /* true only if enabled in settings */
 void haptics_play(HapticEffect e);            /* fire-and-forget, queued, non-blocking */
 void haptics_play_scaled(HapticEffect e, float scale); /* impact-velocity scaled variant */
+void haptics_play_test_click(void);           /* fire one CLICK pulse (e.g. onboarding "Try it") */
 void haptics_stop(void);                      /* cut any running effect immediately */
 void haptics_set_intensity(uint8_t pct);      /* 0-100, user setting, persisted */
 void haptics_set_enabled(bool enabled, bool play_test_click);

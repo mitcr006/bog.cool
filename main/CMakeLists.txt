@@ -13,6 +13,7 @@ idf_component_register(
         "core/usb_cap.c"
         "core/bogpass.c"
         "core/bubble_grid.c"
+        "core/tutorial.c"
         "core/nav.c"
         "face/face_engine.c"
         "audio/audio_engine.c"

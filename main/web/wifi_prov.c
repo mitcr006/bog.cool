@@ -120,13 +120,13 @@ static const char *reason_to_msg(uint8_t reason)
     case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
     case WIFI_REASON_HANDSHAKE_TIMEOUT:
     case WIFI_REASON_AUTH_EXPIRE:
-        return "Wrong password or auth rejected";
+        return "That password didn't work — try again";
     case WIFI_REASON_NO_AP_FOUND:
-        return "Network not found (check 2.4 GHz)";
+        return "Couldn't find that WiFi network — check it's 2.4 GHz and try again";
     case WIFI_REASON_ASSOC_FAIL:
-        return "Could not associate with router";
+        return "Couldn't join that WiFi network — try again";
     default:
-        return "Could not connect to Wi-Fi";
+        return "Couldn't connect — check your password and try again";
     }
 }
 
@@ -177,7 +177,8 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 
         if (s_ap_active && s_ap_off_timer) {
             esp_timer_stop(s_ap_off_timer);
-            esp_timer_start_once(s_ap_off_timer, 15000000ULL);
+            /* Keep Setup AP alive for 60 s after STA connect so phones can finish handover */
+            esp_timer_start_once(s_ap_off_timer, 60000000ULL);
         }
     }
 }
@@ -491,6 +492,18 @@ static void handle_cli_line(char *line)
         nav_request_grid_open();
         power_wake_now();
         printf("OK: GRID_OPEN\n");
+    } else if (strcasecmp(line, "AXP_DUMP") == 0) {
+        power_dump_axp_regs();
+    } else if (strcasecmp(line, "ONB_RESET") == 0) {
+        storage_set_onboarding_done(false);
+        printf("OK: onboarding_done=0\n");
+    } else if (strcasecmp(line, "TOUR_START") == 0) {
+        nav_request_tutorial_start();
+        power_wake_now();
+        printf("OK: TOUR_START\n");
+    } else if (strcasecmp(line, "TOUR_RESET") == 0) {
+        storage_set_device_tour_done(false);
+        printf("OK: device_tour_done=0\n");
     } else if (strcasecmp(line, "BP_STATUS") == 0) {
         bogpass_status_t st;
         bogpass_get_status(&st);

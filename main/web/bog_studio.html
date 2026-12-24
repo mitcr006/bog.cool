@@ -442,6 +442,120 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
 .bp-nick-row .wifi-inp{flex:1}
 .bp-hint{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4;font-weight:600}
 .bp-err{font-size:12px;color:var(--danger-deep);font-weight:700;margin-top:5px;min-height:16px}
+/* First-Run Onboarding Walkthrough */
+.onb-overlay{
+  position:fixed;inset:0;z-index:40;background:var(--bg);
+  overflow-y:auto;display:none;flex-direction:column;align-items:center;
+  padding:16px 14px 32px;-webkit-overflow-scrolling:touch;
+}
+.onb-overlay.show{display:flex}
+.onb-shell{width:100%;max-width:460px;display:flex;flex-direction:column;gap:14px;margin:auto 0}
+.onb-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 2px}
+.onb-dots{display:flex;align-items:center;gap:7px}
+.onb-dot{
+  width:9px;height:9px;border-radius:999px;background:rgba(17,17,17,.18);
+  transition:width .22s ease,background .22s ease;
+}
+.onb-dot.done{background:var(--ink)}
+.onb-dot.active{width:26px;background:var(--accent);box-shadow:0 0 0 1.5px var(--ink)}
+.onb-skip{
+  background:none;border:none;color:var(--muted);font-family:inherit;
+  font-size:13.5px;font-weight:700;padding:8px 10px;cursor:pointer;border-radius:999px;
+}
+.onb-skip:hover,.onb-skip:active{color:var(--ink);background:rgba(17,17,17,.06)}
+.onb-card{
+  background:var(--card);border:2.5px solid var(--ink);border-radius:26px;
+  padding:24px 20px 22px;box-shadow:0 6px 0 rgba(17,17,17,.92);
+  animation:onbIn .2s ease;
+}
+@keyframes onbIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.onb-hero-face{
+  width:116px;height:116px;border-radius:50%;margin:4px auto 18px;
+  background:#060911;border:4px solid var(--accent);
+  box-shadow:0 0 0 3px var(--ink),0 0 28px color-mix(in srgb,var(--accent) 32%,transparent);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  animation:onbBob 2.8s ease-in-out infinite;
+}
+@keyframes onbBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.onb-eyes{display:flex;gap:18px;align-items:center}
+.onb-eye{width:15px;height:22px;border-radius:8px;background:var(--accent)}
+.onb-eye.star{
+  width:24px;height:24px;background:none;display:flex;align-items:center;justify-content:center;
+  color:#FFD166;font-size:24px;line-height:1;text-shadow:0 0 10px rgba(255,209,102,.65);
+}
+.onb-mouth{
+  width:34px;height:14px;border-bottom:4.5px solid var(--accent);border-radius:0 0 20px 20px;
+}
+.onb-h{margin:0 0 8px;font-size:24px;font-weight:800;letter-spacing:-.4px;color:var(--ink);line-height:1.2}
+.onb-center{text-align:center}
+.onb-p{margin:0 0 16px;font-size:14.5px;color:var(--muted);line-height:1.5;font-weight:500}
+.onb-note{font-size:12.5px;color:var(--muted);line-height:1.45;font-weight:600;margin-top:10px}
+.onb-ok-box{
+  background:color-mix(in srgb,var(--accent) 14%,var(--card));
+  border:2px solid var(--accent-deep);border-radius:18px;padding:14px 15px;margin:10px 0 12px;
+}
+.onb-ok-title{font-size:15px;font-weight:800;color:var(--accent-deep);margin-bottom:4px}
+.onb-ok-sub{font-size:13px;color:var(--ink);line-height:1.45;font-weight:600}
+.onb-warn-box{
+  background:#FFF0C2;border:2px solid var(--amber-line);border-radius:18px;
+  padding:14px 15px;margin-top:12px;font-size:13px;color:#5B4100;line-height:1.45;font-weight:600;
+}
+.onb-err{
+  background:#FFE4EC;border:2px solid var(--danger);border-radius:14px;
+  padding:10px 12px;margin-top:10px;font-size:13px;color:var(--danger-deep);font-weight:700;line-height:1.4;
+}
+.onb-inp{
+  width:100%;background:#FFFDF6;border:2px solid var(--ink);border-radius:15px;
+  color:var(--ink);font-size:16px;font-weight:600;padding:12px 14px;outline:none;font-family:inherit;
+}
+.onb-inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent)}
+.onb-net-list{
+  display:flex;flex-direction:column;gap:7px;max-height:190px;overflow-y:auto;margin:8px 0 12px;
+}
+.onb-net{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+  background:var(--well);border:2px solid var(--line);border-radius:14px;
+  padding:11px 13px;cursor:pointer;font-family:inherit;color:var(--ink);font-size:14px;font-weight:700;text-align:left;
+}
+.onb-net.active{border-color:var(--accent-deep);background:color-mix(in srgb,var(--accent) 16%,var(--card))}
+.onb-moves{display:flex;flex-direction:column;gap:10px;margin:6px 0 4px}
+.onb-move{
+  display:flex;align-items:center;gap:13px;background:var(--well);
+  border:2px solid var(--line);border-radius:18px;padding:13px 14px;
+}
+.onb-move-ic{
+  width:46px;height:46px;border-radius:14px;background:var(--ink);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.onb-move-txt{flex:1;min-width:0;font-size:14px;line-height:1.4;color:var(--ink);font-weight:600}
+.onb-move-txt b{font-weight:800}
+.onb-buzz{
+  margin-top:10px;background:color-mix(in srgb,var(--accent) 12%,var(--card));
+  border:2px solid var(--ink);border-radius:18px;padding:13px 14px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.onb-buzz-top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14.5px;font-weight:800}
+.onb-buzz-act{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.onb-summary{
+  background:var(--well);border:2px solid var(--line);border-radius:18px;
+  padding:13px 15px;margin:14px 0 6px;display:flex;flex-direction:column;gap:9px;
+}
+.onb-sum-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+.onb-sum-row span:first-child{color:var(--muted);font-weight:600}
+.onb-sum-row span:last-child{color:var(--ink);font-weight:800;text-align:right;word-break:break-word}
+.onb-nav{display:flex;align-items:center;gap:10px;margin-top:18px}
+.onb-nav .primary-btn,.onb-nav .ghost-btn{min-height:48px;font-size:15px;padding:12px 18px}
+.onb-nav .primary-btn{flex:1}
+.onb-link-btn{
+  display:block;width:100%;margin-top:12px;background:none;border:none;
+  color:var(--muted);font-family:inherit;font-size:13.5px;font-weight:700;
+  padding:8px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;
+}
+.onb-link-btn:hover{color:var(--ink)}
+.onb-fav-pill{
+  margin-top:12px;padding:10px 13px;border-radius:14px;background:var(--well);
+  border:1.5px solid var(--line);font-size:12.5px;color:var(--ink);font-weight:600;line-height:1.4;
+}
 </style>
 </head>
 <body>
@@ -644,9 +758,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
         <span>BogPass — meet other Bogs</span>
         <label class="switch"><input type="checkbox" id="bpEnChk" onchange="savePrefs()"><span class="track"></span></label>
       </div>
-      <div class="row" style="margin-bottom:2px"><span>Bog nickname</span><span style="font-size:11.5px;color:var(--muted)">max 12 chars</span></div>
+      <div class="row" style="margin-bottom:2px"><span>Bog nickname</span><span style="font-size:11.5px;color:var(--muted)">max 16 chars</span></div>
       <div class="bp-nick-row">
-        <input class="wifi-inp" id="bpNickInp" type="text" placeholder="Bog" autocomplete="off">
+        <input class="wifi-inp" id="bpNickInp" type="text" maxlength="16" placeholder="Bog" autocomplete="off">
         <button type="button" class="sm-btn" onclick="saveBogpassNick()">Save</button>
       </div>
       <div class="bp-err" id="bpNickErr"></div>
@@ -720,9 +834,26 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
       <div class="row"><span>Flappy Best</span><span id="stFlap">0</span></div>
       <div class="row" style="margin-bottom:0"><span>Device ID</span><span id="stId" style="color:var(--muted);font-size:12px"></span></div>
     </div>
+    <div class="card">
+      <h2>Setup</h2>
+      <p class="wifi-sub" style="margin-bottom:10px">Want a quick refresher on WiFi, BogPass naming, and the three moves? Your current settings stay safe.</p>
+      <div class="net-btn-row">
+        <button type="button" class="sm-btn" onclick="startOnboarding(true)">Run setup again</button>
+        <button type="button" class="sm-btn" onclick="replayDeviceTour()">Replay on-Bog tour</button>
+      </div>
+    </div>
   </div>
 </div>
 <div class="toast" id="toast">Saved to Bog</div>
+<div class="onb-overlay" id="onbOverlay" role="dialog" aria-modal="true" aria-label="Bog setup">
+  <div class="onb-shell">
+    <div class="onb-top">
+      <div class="onb-dots" id="onbDots"></div>
+      <button type="button" class="onb-skip" id="onbSkipTop" onclick="onbSkipAll()">Skip</button>
+    </div>
+    <div class="onb-card" id="onbCard"></div>
+  </div>
+</div>
 <div class="pin-overlay" id="pinModal">
   <div class="pin-modal">
     <h3>Enter Pairing PIN</h3>
@@ -1461,6 +1592,10 @@ async function loadState(){
     applyAccent(state.settings.accent_idx);
     renderHeader();renderCats();renderList();renderSettings();updateCreatorSlotState();
     loadPassport();
+    if(state.onboarding_done===false && !onbAutoChecked){
+      onbAutoChecked=true;
+      startOnboarding(false);
+    }
   }catch(err){
     document.getElementById("devSub").textContent="Connection error — tap to retry";
     document.getElementById("devSub").onclick=loadState;
@@ -1543,7 +1678,7 @@ function renderWifiUI(){
 
   const banner=document.getElementById("wifiBanner");
   const devSlot=document.getElementById("deviceWifiSlot");
-  const showBanner=!!(state.ap_mode && !state.wifi_connected && !wifiSkipBanner);
+  const showBanner=!!(state.ap_mode && !state.wifi_connected && !wifiSkipBanner && !onbActive);
 
   banner.classList.toggle("hidden",!showBanner);
   if(showBanner){
@@ -2133,27 +2268,28 @@ function renderPassport(d){
       </div>`;
   }).join("");
 }
+function validateBogName(val){
+  const s=String(val??"");
+  if(!s.length) return "Please enter a name for your Bog.";
+  if(s.length>16) return "Name must be 16 characters or fewer.";
+  if(s[0]===" " || s[s.length-1]===" ") return "Please remove spaces at the start or end.";
+  if(!/^[A-Za-z0-9 '-]+$/.test(s)) return "Use letters, numbers, spaces, - or ' only.";
+  return "";
+}
 async function saveBogpassNick(){
   const inp=document.getElementById("bpNickInp");
   const err=document.getElementById("bpNickErr");
   const val=inp?inp.value:"";
   if(err) err.textContent="";
-  if(!val || !val.trim()){
-    if(err) err.textContent="Nickname cannot be empty.";
-    return;
-  }
-  if(val.length>12){
-    if(err) err.textContent="Nickname must be 12 characters or fewer.";
-    return;
-  }
-  if(/[^\x20-\x7E]/.test(val)){
-    if(err) err.textContent="Use printable ASCII characters only (no control characters).";
+  const verr=validateBogName(val);
+  if(verr){
+    if(err) err.textContent=verr;
     return;
   }
   const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bogpass_nick:val})});
   const d=await r.json().catch(()=>({ok:false}));
   if(!r.ok || !d.ok){
-    if(err) err.textContent=d.error||"Invalid nickname.";
+    if(err) err.textContent=d.error||"Invalid name.";
     return;
   }
   state.settings.bogpass_nick=val;
@@ -2331,6 +2467,482 @@ async function startUrlOta(){
     setOtaButtons(false);
     setOtaUi(null,"Could not reach Bog.","err");
   }
+}
+
+/* First-Run Onboarding Walkthrough (6 steps, British English, interruption-safe) */
+let onbActive=false, onbAutoChecked=false, onbStep=1;
+let onbArrivedViaAp=false, onbWifiWarnOpen=false, onbWifiConnectedNow=false;
+let onbWifiIp="", onbWifiNet="", onbWifiErr="", onbWifiBusy=false, onbWifiNets=[], onbWifiPoll=null;
+let onbWifiPicked="", onbShowBuzzRow=false, onbFavsSeeded=false, onbFavsChecked=false;
+let onbNickDraft="", onbNickErr="", onbBrightDraft=95, onbAccentDraft=0;
+
+function onbDefaultNick(){
+  const cur=(state?.settings?.bogpass_nick||"").trim();
+  if(cur && cur!=="Bog") return cur;
+  const did=String(state?.device_id||"").replace(/[^A-Za-z0-9]/g,"");
+  const suf=(did.slice(-4)||"0001").toUpperCase();
+  return "Bog-"+suf;
+}
+function onbCue(cue){
+  fetch("/api/onboarding",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cue})}).catch(()=>{});
+}
+async function replayDeviceTour(){
+  try{
+    await fetch("/api/onboarding",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tour:true})});
+    toast("On-Bog tour started ✓");
+  }catch(e){
+    toast("Could not reach Bog");
+  }
+}
+function startOnboarding(isRerun){
+  if(!state) return;
+  clearInterval(onbWifiPoll);
+  onbActive=true;
+  onbStep=1;
+  onbArrivedViaAp=!!state.ap_mode;
+  onbWifiWarnOpen=false;
+  onbWifiConnectedNow=!!state.wifi_connected;
+  onbWifiIp=state.ip||"";
+  onbWifiNet=state.wifi_ssid||"";
+  onbWifiErr="";
+  onbWifiBusy=false;
+  onbWifiPicked=state.wifi_ssid||"";
+  onbShowBuzzRow=!!(state.haptics_fitted && !state.settings.haptics_enabled);
+  onbFavsSeeded=false;
+  onbFavsChecked=false;
+  onbNickDraft=onbDefaultNick();
+  onbNickErr="";
+  onbBrightDraft=state.settings.brightness||95;
+  onbAccentDraft=state.settings.accent_idx||0;
+  document.getElementById("onbOverlay").classList.add("show");
+  document.body.style.overflow="hidden";
+  renderWifiUI();
+  renderOnbStep();
+  onbCue("welcome");
+}
+async function finishOnboarding(markDone){
+  clearInterval(onbWifiPoll);
+  if(markDone){
+    try{
+      await fetch("/api/onboarding",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({done:true})});
+    }catch(e){}
+    if(state) state.onboarding_done=true;
+  }
+  onbActive=false;
+  document.getElementById("onbOverlay").classList.remove("show");
+  document.body.style.overflow="";
+  if(state) applyAccent(state.settings.accent_idx);
+  switchTab("f");
+  await loadState();
+}
+function onbSkipAll(){
+  finishOnboarding(true);
+}
+function onbGo(step){
+  clearInterval(onbWifiPoll);
+  onbStep=clamp(step,1,6);
+  onbWifiErr="";
+  onbNickErr="";
+  if(onbStep===1) onbCue("welcome");
+  if(onbStep===2 && !onbWifiConnectedNow && !state.wifi_connected){
+    onbWifiWarnOpen=false;
+    renderOnbStep();
+    onbScanWifi();
+    return;
+  }
+  if(onbStep===4){
+    onbShowBuzzRow=onbShowBuzzRow || !!(state.haptics_fitted && !state.settings.haptics_enabled);
+  }
+  if(onbStep===5){
+    onbFavsSeeded=!(state.fidgets||[]).some(f=>!f.locked && f.fav);
+  }
+  if(onbStep===6){
+    onbCue("done");
+  }
+  renderOnbStep();
+}
+async function onbEnsureDefaultFavs(){
+  try{
+    const r=await fetch("/api/onboarding",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ensure_default_favs:true})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok && d.favs_seeded){
+      onbFavsSeeded=true;
+      if(onbStep===5) renderOnbStep();
+    }
+  }catch(e){}
+}
+function renderOnbDots(){
+  const el=document.getElementById("onbDots");
+  if(!el) return;
+  el.innerHTML=[1,2,3,4,5,6].map(i=>
+    `<span class="onb-dot ${i<onbStep?"done":(i===onbStep?"active":"")}"></span>`
+  ).join("");
+  const skipBtn=document.getElementById("onbSkipTop");
+  if(skipBtn){
+    const wifiConnected=!!(onbWifiConnectedNow || state?.wifi_connected);
+    const hideTopSkip=(onbStep===2 && !wifiConnected);
+    skipBtn.style.visibility=hideTopSkip?"hidden":"visible";
+  }
+}
+function renderOnbStep(){
+  renderOnbDots();
+  const card=document.getElementById("onbCard");
+  if(!card || !state) return;
+
+  if(onbStep===1){
+    card.innerHTML=`
+      <div class="onb-center">
+        <div class="onb-hero-face">
+          <div class="onb-eyes"><div class="onb-eye"></div><div class="onb-eye"></div></div>
+          <div class="onb-mouth"></div>
+        </div>
+        <h2 class="onb-h">Hi, I'm Bog.</h2>
+        <p class="onb-p">A fidget with feelings. Let's get you set up — it takes about a minute.</p>
+      </div>
+      <div class="onb-nav">
+        <button type="button" class="primary-btn" onclick="onbGo(2)">Let's go</button>
+      </div>`;
+    return;
+  }
+
+  if(onbStep===2){
+    const connected=!!(onbWifiConnectedNow || state.wifi_connected);
+    const netName=onbWifiNet || state.wifi_ssid || "your WiFi";
+    const ipShow=onbWifiIp || state.ip || "";
+    if(connected){
+      const handoverHtml=onbArrivedViaAp
+        ? `<div class="onb-warn-box" style="margin-top:10px"><b>Now reconnect your phone to your home WiFi and go to bog.local</b><br><span style="opacity:.85">Bog's setup hotspot stays open for 60 seconds in case you need this page again.</span></div>`
+        : "";
+      card.innerHTML=`
+        <h2 class="onb-h">Connect to WiFi</h2>
+        <p class="onb-p">Connect Bog to your WiFi so Bog Studio, updates and BogPass work on your network.</p>
+        <div class="onb-ok-box">
+          <div class="onb-ok-title">Already connected to ${escHtml(netName)} ✓</div>
+          <div class="onb-ok-sub">Reach Bog Studio any time at <b>bog.local</b>${ipShow && ipShow!=="0.0.0.0" ? ` (or <b>${escHtml(ipShow)}</b>)` : ""}.</div>
+        </div>
+        ${handoverHtml}
+        <div class="onb-nav">
+          <button type="button" class="ghost-btn" onclick="onbGo(1)">Back</button>
+          <button type="button" class="primary-btn" onclick="onbGo(3)">Next</button>
+        </div>`;
+      return;
+    }
+
+    const netRows=onbWifiNets.length
+      ? onbWifiNets.map(n=>`
+          <button type="button" class="onb-net ${onbWifiPicked===n.ssid?"active":""}" data-ssid="${escHtml(n.ssid)}" onclick="onbPickWifi(this.dataset.ssid)">
+            <span>${escHtml(n.ssid)}</span>
+            <span class="net-meta">${n.secured?"🔒":""}${signalBarsHtml(n.rssi)}</span>
+          </button>`).join("")
+      : `<div class="onb-note" style="margin:4px 0 8px">Looking for nearby WiFi networks…</div>`;
+
+    const warnHtml=onbWifiWarnOpen
+      ? `<div class="onb-warn-box">
+           Bog works fine offline, but you won't reach Bog Studio or get updates until you connect. You can do it later in Settings.
+           <div style="margin-top:10px">
+             <button type="button" class="sm-btn" onclick="onbGo(3)">Continue offline</button>
+           </div>
+         </div>`
+      : `<button type="button" class="onb-link-btn" onclick="onbWifiWarnOpen=true;renderOnbStep()">Continue without WiFi</button>`;
+
+    card.innerHTML=`
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+        <h2 class="onb-h" style="margin:0">Connect to WiFi</h2>
+        <button type="button" class="sm-btn" id="onbScanBtn" onclick="onbScanWifi()">Scan</button>
+      </div>
+      <p class="onb-p">Connect Bog to your WiFi so Bog Studio, updates and BogPass work on your network.</p>
+      <div class="onb-net-list" id="onbNetList">${netRows}</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <input class="onb-inp" id="onbWifiNetInp" type="text" placeholder="WiFi network" value="${escHtml(onbWifiPicked)}" autocomplete="off">
+        <div class="pw-wrap">
+          <input class="onb-inp" id="onbWifiPwInp" type="password" placeholder="WiFi password">
+          <button type="button" class="sm-btn" onclick="onbTogglePw(this)">Show</button>
+        </div>
+      </div>
+      ${onbWifiErr ? `<div class="onb-err">${escHtml(onbWifiErr)}</div>` : ""}
+      <div class="onb-nav">
+        <button type="button" class="ghost-btn" onclick="onbGo(1)">Back</button>
+        <button type="button" class="primary-btn" id="onbConnBtn" ${onbWifiBusy?"disabled":""} onclick="onbConnectWifi()">${onbWifiBusy?"Connecting…":"Connect"}</button>
+      </div>
+      ${warnHtml}`;
+    return;
+  }
+
+  if(onbStep===3){
+    card.innerHTML=`
+      <h2 class="onb-h">Name your Bog</h2>
+      <p class="onb-p">When your Bog meets another Bog out in the world (BogPass), this is the name it says hello with.</p>
+      <input class="onb-inp" id="onbNickInp" type="text" maxlength="16" value="${escHtml(onbNickDraft)}" placeholder="Bog-0001" autocomplete="off" oninput="onbOnNickInput(this.value)">
+      <div class="bp-err" id="onbNickErrEl">${escHtml(onbNickErr)}</div>
+      <div class="onb-note">You can change this any time in the Passport.</div>
+      <div class="onb-nav">
+        <button type="button" class="ghost-btn" onclick="onbGo(2)">Back</button>
+        <button type="button" class="primary-btn" id="onbNickNextBtn" onclick="onbSaveNickAndNext()">Next</button>
+      </div>`;
+    return;
+  }
+
+  if(onbStep===4){
+    const btnDesc=(state.settings.button_control!==false)
+      ? `<b>The side button</b> — click to hop between your favourite fidgets without looking.`
+      : `<b>The side button</b> takes you home.`;
+    const buzzHtml=onbShowBuzzRow
+      ? `<div class="onb-buzz">
+           <div class="onb-buzz-top">
+             <span>Your Bog can buzz</span>
+             <label class="switch"><input type="checkbox" id="onbBuzzChk" ${state.settings.haptics_enabled?"checked":""} onchange="onbToggleBuzz(this.checked)"><span class="track"></span></label>
+           </div>
+           <div class="onb-buzz-act">
+             <span class="onb-note" style="margin:0">Feel taps, clicks and pops in your hand.</span>
+             <button type="button" class="sm-btn" onclick="onbTryClick()">Try it</button>
+           </div>
+         </div>`
+      : "";
+    card.innerHTML=`
+      <h2 class="onb-h">The three moves</h2>
+      <p class="onb-p">Everything you need to know in three seconds:</p>
+      <div class="onb-moves">
+        <div class="onb-move">
+          <div class="onb-move-ic">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9.2" cy="10" r="1.2" fill="currentColor"/><circle cx="14.8" cy="10" r="1.2" fill="currentColor"/><path d="M8.8 14.2c1 1.6 5.4 1.6 6.4 0"/></svg>
+          </div>
+          <div class="onb-move-txt"><b>Tap Bog's face</b> — he reacts.</div>
+        </div>
+        <div class="onb-move">
+          <div class="onb-move-ic">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="5.5" r="2.2"/><circle cx="12" cy="18.5" r="2.2"/><circle cx="6.4" cy="8.8" r="2.2"/><circle cx="17.6" cy="8.8" r="2.2"/><circle cx="6.4" cy="15.2" r="2.2"/><circle cx="17.6" cy="15.2" r="2.2"/></svg>
+          </div>
+          <div class="onb-move-txt"><b>Press and hold</b> — the bubble grid opens; tap a bubble to play.</div>
+        </div>
+        <div class="onb-move">
+          <div class="onb-move-ic">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="4" width="12" height="16" rx="6"/><line x1="20" y1="9" x2="20" y2="15" stroke-width="3"/></svg>
+          </div>
+          <div class="onb-move-txt">${btnDesc}</div>
+        </div>
+      </div>
+      ${buzzHtml}
+      <div class="onb-nav">
+        <button type="button" class="ghost-btn" onclick="onbGo(3)">Back</button>
+        <button type="button" class="primary-btn" onclick="onbGo(5)">Next</button>
+      </div>`;
+    return;
+  }
+
+  if(onbStep===5){
+    const goldOk=!!(state.unlockables?.gold_accent);
+    const swatches=ACCENTS.map((c,i)=>{
+      if(i===6 && !goldOk) return "";
+      const cls=i===6?"swatch gold-swatch":"swatch";
+      return `<button type="button" class="${cls} ${onbAccentDraft===i?"active":""}" style="background:${c}" onclick="onbSetAccent(${i})"></button>`;
+    }).join("");
+    const favLine=onbFavsSeeded
+      ? `<div class="onb-fav-pill">★ We've starred a few favourites to get you started — change them in the Studio any time.</div>`
+      : "";
+    card.innerHTML=`
+      <h2 class="onb-h">Make it yours</h2>
+      <p class="onb-p">Pick a colour and brightness you like.</p>
+      <div class="row" style="margin-bottom:6px"><span>Accent colour</span></div>
+      <div class="swatches" style="margin-bottom:16px">${swatches}</div>
+      <div class="row"><span>Brightness</span><span id="onbBrightVal">${onbBrightDraft}%</span></div>
+      <input type="range" id="onbBrightRng" min="15" max="100" value="${onbBrightDraft}" oninput="onbOnBrightInput(this.value)">
+      ${favLine}
+      <div class="onb-note">Want to design your own fidget? That's in the Studio's Create tab whenever you're ready.</div>
+      <div class="onb-nav">
+        <button type="button" class="ghost-btn" onclick="onbGo(4)">Back</button>
+        <button type="button" class="primary-btn" onclick="onbSaveStyleAndNext()">Next</button>
+      </div>`;
+    return;
+  }
+
+  /* Step 6 — Done */
+  const wifiSummary=(onbWifiConnectedNow || state.wifi_connected)
+    ? (onbWifiNet || state.wifi_ssid || "Connected")
+    : "Not connected";
+  const nameSummary=state.settings.bogpass_nick || onbNickDraft || "Bog";
+  card.innerHTML=`
+    <div class="onb-center">
+      <div class="onb-hero-face">
+        <div class="onb-eyes"><div class="onb-eye star">★</div><div class="onb-eye star">★</div></div>
+        <div class="onb-mouth"></div>
+      </div>
+      <h2 class="onb-h">You're all set.</h2>
+      <p class="onb-p" style="margin-bottom:8px">Bog is ready to play.</p>
+    </div>
+    <div class="onb-summary">
+      <div class="onb-sum-row"><span>WiFi network</span><span>${escHtml(wifiSummary)}</span></div>
+      <div class="onb-sum-row"><span>BogPass name</span><span>${escHtml(nameSummary)}</span></div>
+    </div>
+    <div class="onb-nav">
+      <button type="button" class="ghost-btn" onclick="onbGo(5)">Back</button>
+      <button type="button" class="primary-btn" onclick="finishOnboarding(true)">Start fidgeting</button>
+    </div>`;
+}
+function onbPickWifi(ssid){
+  onbWifiPicked=ssid;
+  const inp=document.getElementById("onbWifiNetInp");
+  if(inp) inp.value=ssid;
+  document.querySelectorAll("#onbNetList .onb-net").forEach(b=>b.classList.toggle("active",b.dataset.ssid===ssid));
+  const pw=document.getElementById("onbWifiPwInp");
+  if(pw) pw.focus();
+}
+function onbTogglePw(btn){
+  const pw=document.getElementById("onbWifiPwInp");
+  if(!pw) return;
+  const show=pw.type==="password";
+  pw.type=show?"text":"password";
+  btn.textContent=show?"Hide":"Show";
+}
+async function onbScanWifi(){
+  const btn=document.getElementById("onbScanBtn");
+  const list=document.getElementById("onbNetList");
+  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
+  if(list && !onbWifiNets.length) list.innerHTML=`<div class="onb-note" style="margin:4px 0">Looking for nearby WiFi networks…</div>`;
+  try{
+    const r=await fetch("/api/wifi/scan");
+    const d=await r.json();
+    onbWifiNets=Array.isArray(d.networks)?d.networks:[];
+    if(onbStep===2) renderOnbStep();
+  }catch(e){
+    if(list) list.innerHTML=`<div class="onb-note" style="margin:4px 0">Couldn't scan right now — type your WiFi network below.</div>`;
+  }finally{
+    const b2=document.getElementById("onbScanBtn");
+    if(b2){b2.disabled=false;b2.textContent="Scan";}
+  }
+}
+async function onbConnectWifi(){
+  const net=(document.getElementById("onbWifiNetInp")?.value||"").trim();
+  const pass=document.getElementById("onbWifiPwInp")?.value||"";
+  onbWifiPicked=net;
+  if(!net){onbWifiErr="Please choose or enter your WiFi network.";renderOnbStep();return;}
+  onbWifiErr="";onbWifiBusy=true;renderOnbStep();
+  try{
+    const r=await authFetch("/api/wifi/connect",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ssid:net,pass})
+    },"CONNECT WIFI");
+    const d=await r.json().catch(()=>({ok:false}));
+    if(!r.ok || !d.ok){
+      onbWifiBusy=false;
+      onbWifiErr=d.error||"Couldn't connect — check your password and try again.";
+      renderOnbStep();
+      return;
+    }
+    clearInterval(onbWifiPoll);
+    let tries=0;
+    onbWifiPoll=setInterval(async()=>{
+      tries++;
+      try{
+        const sr=await fetch("/api/wifi/status");
+        const st=await sr.json();
+        if(st.connected){
+          clearInterval(onbWifiPoll);
+          onbWifiBusy=false;
+          onbWifiConnectedNow=true;
+          onbWifiNet=st.ssid||net;
+          onbWifiIp=st.ip||"";
+          state.wifi_connected=true;
+          state.wifi_ssid=onbWifiNet;
+          state.ip=onbWifiIp;
+          onbCue("wifi_ok");
+          renderOnbStep();
+        }else if(st.status==="failed"){
+          clearInterval(onbWifiPoll);
+          onbWifiBusy=false;
+          onbWifiErr=st.error||"That password didn't work — try again";
+          renderOnbStep();
+        }else if(tries>=20){
+          clearInterval(onbWifiPoll);
+          onbWifiBusy=false;
+          onbWifiErr="Couldn't connect in time — double-check your password and try again.";
+          renderOnbStep();
+        }
+      }catch(e){
+        if(tries>=20){
+          clearInterval(onbWifiPoll);
+          onbWifiBusy=false;
+          onbWifiErr="Connection timed out — try again.";
+          renderOnbStep();
+        }
+      }
+    },1000);
+  }catch(e){
+    onbWifiBusy=false;
+    onbWifiErr="Couldn't reach Bog — check your connection and try again.";
+    renderOnbStep();
+  }
+}
+function onbOnNickInput(v){
+  onbNickDraft=v;
+  onbNickErr=validateBogName(v);
+  const el=document.getElementById("onbNickErrEl");
+  if(el) el.textContent=onbNickErr;
+}
+async function onbSaveNickAndNext(){
+  const inp=document.getElementById("onbNickInp");
+  const val=inp?inp.value:onbNickDraft;
+  onbNickDraft=val;
+  const verr=validateBogName(val);
+  if(verr){
+    onbNickErr=verr;
+    const el=document.getElementById("onbNickErrEl");
+    if(el) el.textContent=verr;
+    return;
+  }
+  const btn=document.getElementById("onbNickNextBtn");
+  if(btn) btn.disabled=true;
+  try{
+    const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bogpass_nick:val})});
+    const d=await r.json().catch(()=>({ok:false}));
+    if(!r.ok || !d.ok){
+      onbNickErr=d.error||"Please check that name and try again.";
+      const el=document.getElementById("onbNickErrEl");
+      if(el) el.textContent=onbNickErr;
+      if(btn) btn.disabled=false;
+      return;
+    }
+    state.settings.bogpass_nick=val;
+    onbGo(4);
+  }catch(e){
+    onbNickErr="Couldn't save right now — try again.";
+    const el=document.getElementById("onbNickErrEl");
+    if(el) el.textContent=onbNickErr;
+    if(btn) btn.disabled=false;
+  }
+}
+async function onbToggleBuzz(checked){
+  state.settings.haptics_enabled=!!checked;
+  const payload=Object.assign({},state.settings);
+  delete payload.bogpass_nick;
+  try{
+    await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  }catch(e){}
+}
+function onbTryClick(){
+  onbCue("try_click");
+}
+function onbSetAccent(i){
+  onbAccentDraft=i;
+  applyAccent(i);
+  renderOnbStep();
+}
+function onbOnBrightInput(v){
+  onbBrightDraft=parseInt(v,10)||95;
+  const el=document.getElementById("onbBrightVal");
+  if(el) el.textContent=onbBrightDraft+"%";
+}
+async function onbSaveStyleAndNext(){
+  state.settings.accent_idx=onbAccentDraft;
+  state.settings.brightness=onbBrightDraft;
+  const payload=Object.assign({},state.settings,{accent_idx:onbAccentDraft,brightness:onbBrightDraft});
+  delete payload.bogpass_nick;
+  try{
+    await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  }catch(e){}
+  if(onbFavsSeeded){
+    await onbEnsureDefaultFavs();
+  }
+  onbGo(6);
 }
 
 const pinInpEl=document.getElementById("pinInp");

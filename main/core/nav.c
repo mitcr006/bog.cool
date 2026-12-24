@@ -7,6 +7,7 @@
 #include "core/wifi_screen.h"
 #include "core/bogpass.h"
 #include "core/bubble_grid.h"
+#include "core/tutorial.h"
 #include "web/wifi_prov.h"
 #include "web/ota_mgr.h"
 #include "face/face_engine.h"
@@ -47,6 +48,8 @@ static volatile bool s_req_auth_screen = false;
 static volatile bool s_req_auth_dismiss = false;
 static volatile bool s_req_find = false;
 static volatile bool s_req_grid = false;
+static volatile bool s_req_tutorial = false;
+static volatile onboarding_cue_t s_req_onb_cue = ONB_CUE_NONE;
 
 void nav_request_ota_screen(void)
 {
@@ -89,6 +92,16 @@ void nav_request_find_start(void)
 void nav_request_grid_open(void)
 {
     s_req_grid = true;
+}
+
+void nav_request_tutorial_start(void)
+{
+    s_req_tutorial = true;
+}
+
+void nav_request_onboarding_cue(onboarding_cue_t cue)
+{
+    s_req_onb_cue = cue;
 }
 
 bool nav_is_finding(void)
@@ -285,6 +298,10 @@ void nav_init(void)
     s_nav.cycle_last_id = -1;
     int saved_slot = fidget_catalogue_find_active_slot(storage_get()->last_fidget);
     s_nav.active_slot = (saved_slot >= 0) ? saved_slot : 0;
+    if (!storage_get()->device_tour_done) {
+        tutorial_enter();
+        s_nav.mode = APP_MODE_TUTORIAL;
+    }
 }
 
 static void celebrate_unlock(uint32_t newly_flags)
@@ -338,6 +355,7 @@ void nav_tick(float dt, const bog_input_t *in)
     if (s_req_launch) {
         s_req_launch = false;
         if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
+        if (s_nav.mode == APP_MODE_TUTORIAL) tutorial_exit();
         int id = s_req_launch_id;
         if (id < 0) {
             return_to_face(false);
@@ -352,7 +370,10 @@ void nav_tick(float dt, const bog_input_t *in)
         s_req_auth_screen = false;
         s_req_find = false;
         s_req_grid = false;
+        s_req_tutorial = false;
+        s_req_onb_cue = ONB_CUE_NONE;
         if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
+        if (s_nav.mode == APP_MODE_TUTORIAL) tutorial_exit();
         if (s_nav.mode == APP_MODE_FIND) {
             power_set_find_active(false);
             audio_set_find_boost(false);
@@ -366,6 +387,7 @@ void nav_tick(float dt, const bog_input_t *in)
     if (s_req_find && s_nav.mode != APP_MODE_OTA) {
         s_req_find = false;
         if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
+        if (s_nav.mode == APP_MODE_TUTORIAL) tutorial_exit();
         destroy_current_fidget();
         s_nav.mode = APP_MODE_FIND;
         s_nav.find_elapsed = 0.0f;
@@ -382,6 +404,7 @@ void nav_tick(float dt, const bog_input_t *in)
     if (s_req_auth_screen && s_nav.mode != APP_MODE_OTA) {
         s_req_auth_screen = false;
         if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
+        if (s_nav.mode == APP_MODE_TUTORIAL) tutorial_exit();
         destroy_current_fidget();
         s_nav.mode = APP_MODE_AUTH;
         s_nav.indicator_timer = 0.0f;
@@ -400,6 +423,7 @@ void nav_tick(float dt, const bog_input_t *in)
         bool force = s_req_wifi_force;
         s_req_wifi_screen = false;
         if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
+        if (s_nav.mode == APP_MODE_TUTORIAL) tutorial_exit();
         destroy_current_fidget();
         wifi_screen_enter(force);
         s_nav.mode = APP_MODE_WIFI_SETUP;
@@ -435,7 +459,9 @@ void nav_tick(float dt, const bog_input_t *in)
     /* Critical <= 2% clean goodbye shutdown sequence */
     if (pwr->crit_shutdown_active) {
         s_req_grid = false;
+        s_req_tutorial = false;
         if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
+        if (s_nav.mode == APP_MODE_TUTORIAL) tutorial_exit();
         if (s_nav.mode == APP_MODE_FIND) {
             power_set_find_active(false);
             audio_set_find_boost(false);
@@ -490,12 +516,41 @@ void nav_tick(float dt, const bog_input_t *in)
         return;
     }
 
+    if (s_req_onb_cue != ONB_CUE_NONE &&
+        s_nav.mode != APP_MODE_OTA && s_nav.mode != APP_MODE_AUTH &&
+        s_nav.mode != APP_MODE_FIND && !pwr->crit_shutdown_active) {
+        onboarding_cue_t cue = s_req_onb_cue;
+        s_req_onb_cue = ONB_CUE_NONE;
+        if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
+        if (s_nav.mode != APP_MODE_FACE) {
+            destroy_current_fidget();
+            s_nav.mode = APP_MODE_FACE;
+            s_nav.indicator_timer = 0.0f;
+            s_nav.trans_offset_x = 0.0f;
+        }
+        power_wake_now();
+        if (cue == ONB_CUE_WELCOME) {
+            face_set_expr(FACE_HAPPY, 12.0f);
+            face_impulse(1.06f, 0.94f, true);
+        } else if (cue == ONB_CUE_WIFI_OK) {
+            face_set_expr(FACE_VERY_HAPPY, 4.0f);
+            face_impulse(1.12f, 0.88f, true);
+            audio_play_sfx(SFX_SUCCESS, 1.08f, 0.72f);
+            haptics_play(HAPTIC_SUCCESS);
+        } else if (cue == ONB_CUE_DONE) {
+            face_set_expr(FACE_STAR_EYES, 4.5f);
+            face_impulse(1.14f, 0.88f, true);
+            audio_play_sfx(SFX_SUCCESS, 1.12f, 0.75f);
+            haptics_play(HAPTIC_SUCCESS);
+        }
+    }
+
     /* Power / sleep / battery -> Face resting personality
      * Note: If the screen sleeps while a fidget is active, keep the fidget loaded so eyes-free
      * button presses resume the cycle right from that position.
      * Exception: if a BogPass meeting happened while asleep, reveal it first on wake! */
     if (pwr->just_woke) {
-        char peer_nick[13] = {0};
+        char peer_nick[BOGPASS_NICK_MAX + 1] = {0};
         if (bogpass_consume_sleep_reveal(peer_nick, sizeof(peer_nick))) {
             destroy_current_fidget();
             s_nav.mode = APP_MODE_FACE;
@@ -511,7 +566,7 @@ void nav_tick(float dt, const bog_input_t *in)
     /* Awake BogPass meeting reveal (surprised -> delighted + soft 2-note chirp + SUCCESS) */
     if (pwr->sleep_state != PWR_DISPLAY_OFF &&
         (s_nav.mode == APP_MODE_FACE || s_nav.mode == APP_MODE_FIDGET)) {
-        char peer_nick[13] = {0};
+        char peer_nick[BOGPASS_NICK_MAX + 1] = {0};
         if (bogpass_consume_awake_reveal(peer_nick, sizeof(peer_nick))) {
             if (s_nav.mode != APP_MODE_FACE) {
                 destroy_current_fidget();
@@ -563,6 +618,30 @@ void nav_tick(float dt, const bog_input_t *in)
 
     /* BOOT button control (ignored while Wi-Fi provisioning AP is active, OTA is running, or <=2% goodnight) */
     bool boot_ignored = wifi_is_ap_mode() || ota_mgr_is_active();
+
+    if (s_req_tutorial) {
+        s_req_tutorial = false;
+        if (!ota_mgr_is_active()) {
+            if (s_nav.mode == APP_MODE_GRID) bubble_grid_close();
+            destroy_current_fidget();
+            tutorial_enter();
+            s_nav.mode = APP_MODE_TUTORIAL;
+            s_nav.indicator_timer = 0.0f;
+            s_nav.trans_offset_x = 0.0f;
+            power_wake_now();
+            return;
+        }
+    }
+
+    /* On-Bog interactive guided tour handles all touch + top/bottom button prompts directly */
+    if (s_nav.mode == APP_MODE_TUTORIAL) {
+        tutorial_action_t tact = tutorial_tick(dt, in);
+        if (tact == TUT_ACT_DONE || tact == TUT_ACT_SKIPPED) {
+            storage_set_device_tour_done(true);
+            return_to_face(false);
+        }
+        return;
+    }
 
     if (s_req_grid) {
         s_req_grid = false;
@@ -734,7 +813,14 @@ void nav_tick(float dt, const bog_input_t *in)
         }
     } else if (s_nav.mode == APP_MODE_WIFI_SETUP) {
         if (!wifi_screen_tick(dt, in)) {
-            return_to_face(false);
+            if (!storage_get()->device_tour_done) {
+                tutorial_enter();
+                s_nav.mode = APP_MODE_TUTORIAL;
+                s_nav.indicator_timer = 0.0f;
+                s_nav.trans_offset_x = 0.0f;
+            } else {
+                return_to_face(false);
+            }
             return;
         }
     } else if (s_nav.mode == APP_MODE_AUTH) {
@@ -862,11 +948,13 @@ void nav_render(gfx_ctx_t *g)
         render_find_screen(g);
     } else if (s_nav.mode == APP_MODE_GRID) {
         bubble_grid_render(g);
+    } else if (s_nav.mode == APP_MODE_TUTORIAL) {
+        tutorial_render(g);
     }
 
     g->offset_x = 0;
     g->offset_y = 0;
-    if (s_nav.mode != APP_MODE_FIND && s_nav.mode != APP_MODE_GRID) {
+    if (s_nav.mode != APP_MODE_FIND && s_nav.mode != APP_MODE_GRID && s_nav.mode != APP_MODE_TUTORIAL) {
         render_indicator_dots(g);
     }
     render_toast_banner(g);

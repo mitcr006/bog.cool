@@ -250,7 +250,7 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         return ESP_FAIL;
     }
 
-    char es_ssid[140], es_nick[32];
+    char es_ssid[140], es_nick[48];
     json_escape(es_ssid, sizeof(es_ssid), cfg->wifi_ssid);
     json_escape(es_nick, sizeof(es_nick), cfg->bogpass_nick);
 
@@ -271,6 +271,7 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         "\"fw_slot\":\"%s\",\"fw_ver\":\"%s\",\"fw_built\":\"%s\","
         "\"wifi_connected\":%s,\"wifi_ssid\":\"%s\",\"ap_mode\":%s,\"ap_ssid\":\"%s\","
         "\"battery\":%d,\"charging\":%s,\"finding\":%s,"
+        "\"onboarding_done\":%s,\"haptics_fitted\":%s,"
         "\"flappy_best\":%ld,\"total_fidgets\":%lu,"
         "\"custom_count\":%d,\"custom_max\":%d,\"fav_max\":%d,\"bogpass_met\":%d,"
         "\"unlockables\":{\"total_taps\":%lu,\"streak_days\":%lu,\"last_used_day\":%lu,"
@@ -287,6 +288,8 @@ static esp_err_t handle_get_state(httpd_req_t *req)
         wifi_is_ap_mode() ? "true" : "false", BOG_AP_SSID,
         pwr->battery_pct, pwr->plugged_charging ? "true" : "false",
         nav_is_finding() ? "true" : "false",
+        cfg->onboarding_done ? "true" : "false",
+        haptics_is_fitted() ? "true" : "false",
         (long)cfg->flappy_best, (unsigned long)cfg->total_fidgets,
         storage_custom_count(), BOG_MAX_CUSTOM, BOG_MAX_FAVOURITES, bogpass_get_passport_count(),
         (unsigned long)cfg->total_taps, (unsigned long)cfg->streak_days, (unsigned long)cfg->last_used_day,
@@ -614,7 +617,7 @@ static esp_err_t handle_post_settings(httpd_req_t *req)
         char nerr[96] = {0};
         if (nick_trunc || !storage_validate_bogpass_nick(nick_buf, nerr, sizeof(nerr))) {
             char eerr[140], resp[200];
-            json_escape(eerr, sizeof(eerr), nick_trunc ? "Nickname must be 12 characters or fewer" : nerr);
+            json_escape(eerr, sizeof(eerr), nick_trunc ? "Name must be 16 characters or fewer." : nerr);
             snprintf(resp, sizeof(resp), "{\"ok\":false,\"error\":\"%s\"}", eerr);
             httpd_resp_set_status(req, "400 Bad Request");
             httpd_resp_set_type(req, "application/json");
@@ -657,7 +660,7 @@ static esp_err_t handle_get_passport(httpd_req_t *req)
 
     int count = bogpass_copy_entries(entries, BOGPASS_MAX_ENTRIES);
     const bog_config_t *cfg = storage_get();
-    char enick[32], ehi[32];
+    char enick[48], ehi[48];
     json_escape(enick, sizeof(enick), cfg->bogpass_nick);
     json_escape(ehi, sizeof(ehi), st.highest_peer_nick);
 
@@ -673,7 +676,7 @@ static esp_err_t handle_get_passport(httpd_req_t *req)
     if (pos < 0 || pos >= 20400) pos = 20400;
 
     for (int i = 0; i < count && pos < 20200; i++) {
-        char id_hex[33], pnick[32], pfav[40];
+        char id_hex[33], pnick[48], pfav[40];
         bogpass_id_to_hex(entries[i].bog_id, id_hex);
         json_escape(pnick, sizeof(pnick), entries[i].nickname);
         json_escape(pfav, sizeof(pfav), entries[i].fav_fidget);
@@ -744,6 +747,56 @@ static esp_err_t handle_post_launch(httpd_req_t *req)
 
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
+static esp_err_t handle_post_onboarding(httpd_req_t *req)
+{
+    char body[256] = {0};
+    if (req->content_len > 0 && !read_body(req, body, sizeof(body))) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Bad body");
+        return ESP_FAIL;
+    }
+
+    char cue[24] = {0};
+    if (json_get_str(body, "cue", cue, sizeof(cue))) {
+        if (strcmp(cue, "welcome") == 0) {
+            nav_request_onboarding_cue(ONB_CUE_WELCOME);
+        } else if (strcmp(cue, "wifi_ok") == 0) {
+            nav_request_onboarding_cue(ONB_CUE_WIFI_OK);
+        } else if (strcmp(cue, "try_click") == 0) {
+            haptics_play_test_click();
+            audio_play_sfx(SFX_CLICK, 1.15f, 0.55f);
+        } else if (strcmp(cue, "done") == 0) {
+            nav_request_onboarding_cue(ONB_CUE_DONE);
+        }
+    }
+
+    bool favs_seeded = false;
+    long seed_favs = 0;
+    if (json_get_int(body, "ensure_default_favs", &seed_favs) && seed_favs != 0) {
+        favs_seeded = storage_seed_default_favourites_if_empty();
+        if (favs_seeded) {
+            nav_request_reload();
+        }
+    }
+
+    long start_tour = 0;
+    if (json_get_int(body, "tour", &start_tour) && start_tour != 0) {
+        nav_request_tutorial_start();
+        power_wake_now();
+    }
+
+    long done = -1;
+    if (json_get_int(body, "done", &done) && done >= 0) {
+        storage_set_onboarding_done(done != 0);
+    }
+
+    char resp[96];
+    snprintf(resp, sizeof(resp), "{\"ok\":true,\"onboarding_done\":%s,\"favs_seeded\":%s}",
+             storage_get()->onboarding_done ? "true" : "false",
+             favs_seeded ? "true" : "false");
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, resp);
 }
 
 static esp_err_t handle_post_find(httpd_req_t *req)
@@ -1253,6 +1306,7 @@ void web_server_start(void)
         { .uri = "/api/custom/delete", .method = HTTP_POST, .handler = handle_post_custom_delete },
         { .uri = "/api/settings",      .method = HTTP_POST, .handler = handle_post_settings },
         { .uri = "/api/launch",        .method = HTTP_POST, .handler = handle_post_launch },
+        { .uri = "/api/onboarding",    .method = HTTP_POST, .handler = handle_post_onboarding },
         { .uri = "/api/find",          .method = HTTP_POST, .handler = handle_post_find },
         { .uri = "/api/passport",        .method = HTTP_GET,  .handler = handle_get_passport },
         { .uri = "/api/passport/forget", .method = HTTP_POST, .handler = handle_post_passport_forget },

@@ -169,6 +169,20 @@ void display_hw_set_brightness(int pct)
     esp_lcd_panel_io_tx_param(s_io, lcd_cmd, &val, 1);
 }
 
+void display_hw_set_panel_sleep(bool sleep)
+{
+    if (!s_io) return;
+    if (sleep) {
+        display_hw_set_brightness(0);
+        esp_lcd_panel_io_tx_param(s_io, (0x02U << 24) | (0x28U << 8), NULL, 0); /* DISPOFF */
+        esp_lcd_panel_io_tx_param(s_io, (0x02U << 24) | (0x10U << 8), NULL, 0); /* SLPIN */
+    } else {
+        esp_lcd_panel_io_tx_param(s_io, (0x02U << 24) | (0x11U << 8), NULL, 0); /* SLPOUT */
+        vTaskDelay(pdMS_TO_TICKS(20));
+        esp_lcd_panel_io_tx_param(s_io, (0x02U << 24) | (0x29U << 8), NULL, 0); /* DISPON */
+    }
+}
+
 bool hw_i2c_lock(uint32_t timeout_ms)
 {
     if (!s_i2c_mtx) return true;

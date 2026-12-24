@@ -17,7 +17,7 @@ extern "C" {
 #define BOG_GOLD_BUBBLES_ID     (BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM)     /* 40 */
 #define BOG_MAX_FIDGETS         (BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM + 1) /* 41 */
 #define BOG_MAX_FAVOURITES      12
-#define BOGPASS_NICK_MAX        12
+#define BOGPASS_NICK_MAX        16
 
 #define BOG_UNLOCK_STAR_FACE    (1U << 0)  /* 1,000 total taps */
 #define BOG_UNLOCK_GOLD_BUBBLES (1U << 1)  /* 5,000 total taps */
@@ -109,6 +109,8 @@ typedef struct {
     bool haptics_enabled;
     uint8_t haptics_intensity;
     bool button_control;
+    bool onboarding_done;
+    bool device_tour_done;
     bool bogpass_enabled;
     uint8_t bog_id[16];
     char bogpass_nick[BOGPASS_NICK_MAX + 1];
@@ -139,6 +141,9 @@ void     storage_flush_stats(void);
 void storage_set_prefs(uint8_t volume, uint8_t brightness, uint8_t accent_idx, bool muted, uint8_t sleep_mode);
 void storage_set_haptics(bool enabled, uint8_t intensity);
 void storage_set_button_control(bool enabled);
+void storage_set_onboarding_done(bool done);
+void storage_set_device_tour_done(bool done);
+bool storage_seed_default_favourites_if_empty(void);
 void storage_set_bogpass_enabled(bool enabled);
 bool storage_validate_bogpass_nick(const char *nick, char *err_buf, size_t err_sz);
 bool storage_set_bogpass_nick(const char *nick);

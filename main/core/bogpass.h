@@ -18,16 +18,16 @@ extern "C" {
 
 typedef struct __attribute__((packed)) {
     uint8_t  bog_id[16];
-    char     nickname[13];      /* max 12 printable ASCII chars + NUL */
+    char     nickname[17];      /* max 16 printable ASCII chars + NUL */
     char     fav_fidget[16];    /* max 15 printable ASCII chars + NUL */
     uint32_t first_met_ts;      /* unix epoch seconds (0 if met while offline) */
     uint32_t last_met_ts;       /* unix epoch seconds (0 if met while offline) */
     uint16_t meet_count;        /* times this specific Bog was met */
     uint16_t peer_total_met;    /* peer's reported total Bogs met */
-    uint8_t  reserved[3];       /* pad to 60 bytes */
+    uint8_t  reserved[3];       /* pad to 64 bytes */
 } bogpass_entry_t;
 
-_Static_assert(sizeof(bogpass_entry_t) == 60, "bogpass_entry_t NVS layout changed");
+_Static_assert(sizeof(bogpass_entry_t) == 64, "bogpass_entry_t NVS layout changed");
 
 typedef struct {
     bool     enabled;
@@ -38,7 +38,7 @@ typedef struct {
     uint32_t cooldown_rem_s;
     int      passport_count;
     uint16_t highest_peer_met;
-    char     highest_peer_nick[13];
+    char     highest_peer_nick[17];
     uint8_t  ephem_id[6];
 } bogpass_status_t;
 

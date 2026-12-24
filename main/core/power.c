@@ -4,6 +4,7 @@
 #include "core/display_hw.h"
 #include "audio/audio_engine.h"
 #include "bsp/esp-bsp.h"
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_sleep.h"
 #include "esp_log.h"
@@ -21,6 +22,9 @@ static const char *TAG = "bog_power";
 #define AXP_REG_STATUS1      0x00
 #define AXP_REG_STATUS2      0x01
 #define AXP_REG_COMMON_CFG   0x10
+#define AXP_REG_BATFET_CTRL  0x12
+#define AXP_REG_PWROFF_EN    0x22
+#define AXP_REG_KEY_TIMING   0x27
 #define AXP_REG_ADC_CTRL     0x30
 #define AXP_REG_IRQ_EN1      0x41
 #define AXP_REG_IRQ_STAT0    0x48
@@ -202,6 +206,27 @@ void power_init(void)
             .scl_speed_hz = 400000,
         };
         if (i2c_master_bus_add_device(bus, &cfg, &s_axp) == ESP_OK) {
+            /* Configure AXP2101 for true low-drain hardware power-off:
+             * - REG 0x10: internal off-discharge (bit 5) + PWRON shuts PMIC (bit 2)
+             * - REG 0x12: clear bit 3 (BATFET_CTRL) so BATFET opens during power-off on battery,
+             *             disconnecting VSYS from VBAT (<20-40 uA off-current instead of feeding VSYS loads)
+             * - REG 0x22: enable PWRON > OFFLEVEL shutdown (bit 1) + PowerOFF mode (bit 0 = 0, not restart)
+             * - REG 0x27: IRQLEVEL=1.5s (01<<4), OFFLEVEL=4s (00<<2), ONLEVEL=1.0s (10) -> prevents 128ms pocket wakes */
+            uint8_t v = 0;
+            if (axp_read(AXP_REG_COMMON_CFG, &v)) {
+                axp_write(AXP_REG_COMMON_CFG, (uint8_t)(v | 0x24));
+            }
+            if (axp_read(AXP_REG_BATFET_CTRL, &v)) {
+                axp_write(AXP_REG_BATFET_CTRL, (uint8_t)(v & ~0x08));
+            }
+            if (axp_read(AXP_REG_PWROFF_EN, &v)) {
+                axp_write(AXP_REG_PWROFF_EN, (uint8_t)((v | 0x06) & ~0x01));
+            }
+            if (axp_read(AXP_REG_KEY_TIMING, &v)) {
+                /* Preserve IRQLEVEL[5:4] & OFFLEVEL[3:2], set ONLEVEL[1:0]=2 (1.0s) */
+                axp_write(AXP_REG_KEY_TIMING, (uint8_t)((v & 0xFC) | 0x02));
+            }
+
             /* Enable battery ADC & clear pending IRQs */
             uint8_t adc = 0;
             if (axp_read(AXP_REG_ADC_CTRL, &adc)) {
@@ -213,6 +238,7 @@ void power_init(void)
             poll_axp();
             ESP_LOGI(TAG, "AXP2101 ready: batt=%d%% present=%d vbus=%d chg=%d",
                      s_st.battery_pct, s_st.battery_present, s_st.vbus_present, s_st.charging);
+            power_dump_axp_regs();
         } else {
             ESP_LOGW(TAG, "AXP2101 attach failed");
         }
@@ -257,18 +283,25 @@ void power_shutdown_now(void)
     storage_flush_stats();
     haptics_stop();
     audio_set_muted(true);
+    gpio_set_level(BSP_POWER_AMP_IO, 0);
     display_request_brightness(0);
-    vTaskDelay(pdMS_TO_TICKS(100));
+    vTaskDelay(pdMS_TO_TICKS(80));
+    display_hw_set_panel_sleep(true);
+    vTaskDelay(pdMS_TO_TICKS(40));
 
     if (s_axp && hw_i2c_lock(50)) {
+        uint8_t bf = 0;
+        if (axp_read(AXP_REG_BATFET_CTRL, &bf)) {
+            axp_write(AXP_REG_BATFET_CTRL, (uint8_t)(bf & ~0x08)); /* Open BATFET on power-off */
+        }
         uint8_t cfg = 0;
         if (axp_read(AXP_REG_COMMON_CFG, &cfg)) {
-            axp_write(AXP_REG_COMMON_CFG, cfg | 0x01); /* AXP2101 software power off */
+            axp_write(AXP_REG_COMMON_CFG, (uint8_t)(cfg | 0x21)); /* Off-discharge + AXP2101 software power off */
         }
         hw_i2c_unlock();
     }
     vTaskDelay(pdMS_TO_TICKS(150));
-    /* Safe fallback if PMIC power-off is held up */
+    /* Safe fallback if PMIC power-off is held up (e.g. VBUS attached) */
     esp_deep_sleep_start();
 }
 
@@ -349,4 +382,36 @@ bool power_consume_pok_short_press(void)
 const bog_power_status_t *power_get_status(void)
 {
     return &s_st;
+}
+
+void power_dump_axp_regs(void)
+{
+    if (!s_axp || !hw_i2c_lock(50)) {
+        printf("AXP_DUMP unavailable\n");
+        return;
+    }
+    static const uint8_t regs[] = {
+        0x00, 0x01, 0x03,
+        0x10, 0x12, 0x18,
+        0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27,
+        0x30, 0x34, 0x35, 0x38, 0x39, 0x3A, 0x3B,
+        0x40, 0x41, 0x42,
+        0x68, 0x69,
+        0x80, 0x90, 0x91, 0xA4
+    };
+    uint8_t vals[sizeof(regs)];
+    memset(vals, 0xFF, sizeof(vals));
+    for (size_t i = 0; i < sizeof(regs); i++) {
+        axp_read(regs[i], &vals[i]);
+    }
+    hw_i2c_unlock();
+
+    printf("AXP_DUMP:");
+    for (size_t i = 0; i < sizeof(regs); i++) {
+        printf(" %02X=%02X", regs[i], vals[i]);
+    }
+    printf("\n");
+    ESP_LOGI(TAG, "AXP CFG: 10=%02X 12=%02X 20=%02X 21=%02X 22=%02X 26=%02X 27=%02X 30=%02X 80=%02X 90=%02X 91=%02X A4=%02X",
+             vals[3], vals[4], vals[6], vals[7], vals[8], vals[12], vals[13], vals[14],
+             vals[26], vals[27], vals[28], vals[29]);
 }

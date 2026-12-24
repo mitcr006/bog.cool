@@ -41,30 +41,34 @@ static bool uuid_is_zero(const uint8_t id[16])
 bool storage_validate_bogpass_nick(const char *nick, char *err_buf, size_t err_sz)
 {
     if (!nick) {
-        if (err_buf && err_sz) strlcpy(err_buf, "Nickname cannot be empty", err_sz);
+        if (err_buf && err_sz) strlcpy(err_buf, "Please enter a name for your Bog.", err_sz);
         return false;
     }
     size_t len = strlen(nick);
     if (len == 0) {
-        if (err_buf && err_sz) strlcpy(err_buf, "Nickname cannot be empty", err_sz);
+        if (err_buf && err_sz) strlcpy(err_buf, "Please enter a name for your Bog.", err_sz);
         return false;
     }
     if (len > BOGPASS_NICK_MAX) {
-        if (err_buf && err_sz) strlcpy(err_buf, "Nickname must be 12 characters or fewer", err_sz);
+        if (err_buf && err_sz) strlcpy(err_buf, "Name must be 16 characters or fewer.", err_sz);
         return false;
     }
-    bool has_non_space = false;
+    if (nick[0] == ' ' || nick[len - 1] == ' ') {
+        if (err_buf && err_sz) strlcpy(err_buf, "Please remove spaces at the start or end.", err_sz);
+        return false;
+    }
     for (size_t i = 0; i < len; i++) {
         unsigned char c = (unsigned char)nick[i];
-        if (c < 0x20 || c > 0x7E) {
-            if (err_buf && err_sz) strlcpy(err_buf, "Nickname must use printable ASCII characters only", err_sz);
+        bool ok = (c >= 'A' && c <= 'Z') ||
+                  (c >= 'a' && c <= 'z') ||
+                  (c >= '0' && c <= '9') ||
+                  c == ' ' || c == '-' || c == '\'';
+        if (!ok) {
+            if (err_buf && err_sz) {
+                strlcpy(err_buf, "Use letters, numbers, spaces, - or ' only.", err_sz);
+            }
             return false;
         }
-        if (c != ' ') has_non_space = true;
-    }
-    if (!has_non_space) {
-        if (err_buf && err_sz) strlcpy(err_buf, "Nickname cannot be blank", err_sz);
-        return false;
     }
     return true;
 }
@@ -184,6 +188,8 @@ void storage_init(void)
     s_cfg.haptics_enabled = false;
     s_cfg.haptics_intensity = 80;
     s_cfg.button_control = true;
+    s_cfg.onboarding_done = false;
+    s_cfg.device_tour_done = false;
     s_cfg.bogpass_enabled = true;
     strlcpy(s_cfg.bogpass_nick, "Bog", sizeof(s_cfg.bogpass_nick));
     for (int i = 0; i < BOG_MAX_FIDGETS; i++) s_cfg.fidget_order[i] = (uint8_t)i;
@@ -211,6 +217,8 @@ void storage_init(void)
         if (nvs_get_u8(h, "hap_en", &v) == ESP_OK) s_cfg.haptics_enabled = (v != 0);
         if (nvs_get_u8(h, "hap_int", &v) == ESP_OK && v <= 100) s_cfg.haptics_intensity = v;
         if (nvs_get_u8(h, "btn_ctrl", &v) == ESP_OK) s_cfg.button_control = (v != 0);
+        if (nvs_get_u8(h, "onb_done", &v) == ESP_OK) s_cfg.onboarding_done = (v != 0);
+        if (nvs_get_u8(h, "tour_done", &v) == ESP_OK) s_cfg.device_tour_done = (v != 0);
         if (nvs_get_u8(h, "bp_en", &v) == ESP_OK) s_cfg.bogpass_enabled = (v != 0);
 
         size_t id_len = sizeof(s_cfg.bog_id);
@@ -368,6 +376,43 @@ void storage_set_button_control(bool enabled)
         nvs_commit(h);
         nvs_close(h);
     }
+}
+
+void storage_set_onboarding_done(bool done)
+{
+    s_cfg.onboarding_done = done;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "onb_done", done ? 1 : 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+void storage_set_device_tour_done(bool done)
+{
+    s_cfg.device_tour_done = done;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "tour_done", done ? 1 : 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+bool storage_seed_default_favourites_if_empty(void)
+{
+    if (s_cfg.fidget_fav_mask != 0ULL) {
+        return false;
+    }
+    /* Default starter favourites: Bubbles (22), Spinner (1), Ball (0) */
+    uint64_t def = (1ULL << 22) | (1ULL << 1) | (1ULL << 0);
+    s_cfg.fidget_fav_mask = def & s_cfg.fidget_enabled_mask;
+    if (s_cfg.fidget_fav_mask == 0ULL) {
+        s_cfg.fidget_fav_mask = def;
+    }
+    save_layout_nvs();
+    return true;
 }
 
 void storage_set_bogpass_enabled(bool enabled)
