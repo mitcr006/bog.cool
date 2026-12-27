@@ -1,0 +1,38 @@
+{
+  "bog_design_version": 1,
+  "firmware_version": "1.0.0",
+  "settings": {
+    "accent_idx": 0,
+    "brightness": 90,
+    "volume": 68,
+    "muted": false,
+    "sleep_mode": 0,
+    "haptics_enabled": true,
+    "haptics_intensity": 80
+  },
+  "fidgets": {
+    "order": [0, 1, 2, 10, 22, 32],
+    "enabled_ids": [0, 1, 2, 10, 22, 32]
+  },
+  "custom": [
+    {
+      "slot": 0,
+      "name": "Orbital Zen",
+      "prompt": "calm glowing rings orbiting",
+      "engine": 0,
+      "shape": 4,
+      "sound": 0,
+      "touch_mode": 0,
+      "color1": "#00F5D4",
+      "color2": "#A78BFA",
+      "bg_hex": "#050914",
+      "count": 18,
+      "speed": 55,
+      "size": 50,
+      "symmetry": 1,
+      "tilt_react": 50,
+      "glow": 65,
+      "haptic": "tick"
+    }
+  ]
+}

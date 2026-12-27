@@ -1,6 +1,9 @@
 #include "web/wifi_prov.h"
 #include "web/web_server.h"
 #include "web/dns_portal.h"
+#include "web/design_io.h"
+#include "fidgets/fidget_v2.h"
+#include "nvs.h"
 #include "core/storage.h"
 #include "core/power.h"
 #include "core/nav.h"
@@ -15,6 +18,8 @@
 #include "esp_mac.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_system.h"
+#include "esp_app_desc.h"
 #include "esp_random.h"
 #include "esp_sntp.h"
 #include "mdns.h"
@@ -42,11 +47,17 @@ static volatile bool s_ap_active = false;
 static volatile bool s_scanning  = false;
 static volatile bool s_allow_reconnect = false;
 static volatile int  s_retry_count = 0;
+static volatile bool s_bog_alias_active = false;
+static volatile bool s_alias_probe_pending = false;
+static esp_ip4_addr_t s_sta_ip = { 0 };
 
 static volatile wifi_prov_status_t s_prov_status = WIFI_PROV_IDLE;
 static char s_prov_err[64] = "";
 static char s_ip_str[20] = "0.0.0.0";
 static char s_dev_id[24] = "bog-unknown";
+static char s_id_suffix[8] = "0000";
+static char s_hostname[16] = "bog-0000";      /* e.g. "bog-3ab0" */
+static char s_service_inst[16] = "Bog 0000";  /* e.g. "Bog 3ab0" */
 static char s_ap_pass[16] = "";
 
 static void generate_ap_pass(void)
@@ -79,6 +90,15 @@ static void ensure_sntp_init(void)
     s_sntp_inited = true;
 }
 
+static const char *current_personality_txt(void)
+{
+    const bog_config_t *cfg = storage_get();
+    if (!cfg || !cfg->hatched || cfg->personality < 1 || cfg->personality > BOG_PERS_MAX) {
+        return "";
+    }
+    return storage_personality_info(cfg->personality)->name;
+}
+
 static void ensure_mdns_init(void)
 {
     if (s_mdns_inited) return;
@@ -86,15 +106,88 @@ static void ensure_mdns_init(void)
         ESP_LOGW(TAG, "mDNS init failed");
         return;
     }
-    mdns_hostname_set(BOG_MDNS_HOST);
-    mdns_instance_name_set("Bog Studio");
-    mdns_txt_item_t txt[] = {
-        { "device", s_dev_id },
-        { "path",   "/" },
+    mdns_hostname_set(s_hostname);
+    mdns_instance_name_set(s_service_inst);
+
+    const esp_app_desc_t *app = esp_app_get_description();
+    const char *fw_ver = (app && app->version[0]) ? app->version : "1.2.0";
+    const char *pers = current_personality_txt();
+
+    /* Primary discovery service for Bog companion apps (_bog._tcp) */
+    mdns_txt_item_t bog_txt[] = {
+        { "id",          s_id_suffix },
+        { "personality", pers },
+        { "ver",         fw_ver },
+        { "model",       "bog1" },
     };
-    mdns_service_add("Bog Studio", "_http", "_tcp", 80, txt, sizeof(txt) / sizeof(txt[0]));
+    mdns_service_add(s_service_inst, "_bog", "_tcp", 80, bog_txt, sizeof(bog_txt) / sizeof(bog_txt[0]));
+
+    /* Standard HTTP service for browsers / Bonjour tools */
+    mdns_txt_item_t http_txt[] = {
+        { "device", s_dev_id },
+        { "id",     s_id_suffix },
+        { "path",   "/" },
+        { "model",  "bog1" },
+    };
+    mdns_service_add(s_service_inst, "_http", "_tcp", 80, http_txt, sizeof(http_txt) / sizeof(http_txt[0]));
+
     s_mdns_inited = true;
-    ESP_LOGI(TAG, "mDNS active: http://%s.local/", BOG_MDNS_HOST);
+    ESP_LOGI(TAG, "mDNS active: http://%s.local/ (instance='%s', _bog._tcp + _http._tcp)",
+             s_hostname, s_service_inst);
+}
+
+static void handle_bog_alias_probe(void)
+{
+    if (!s_mdns_inited || !s_connected || s_sta_ip.addr == 0) {
+        return;
+    }
+
+    mdns_ip_addr_t addr_item;
+    memset(&addr_item, 0, sizeof(addr_item));
+    addr_item.addr.type = ESP_IPADDR_TYPE_V4;
+    addr_item.addr.u_addr.ip4 = s_sta_ip;
+    addr_item.next = NULL;
+
+    /* If we already hold the bog.local alias, just refresh our IP address (e.g. after DHCP renewal) */
+    if (s_bog_alias_active) {
+        mdns_delegate_hostname_set_address(BOG_MDNS_ALIAS, &addr_item);
+        ESP_LOGI(TAG, "Updated convenience alias http://%s.local/ -> " IPSTR,
+                 BOG_MDNS_ALIAS, IP2STR(&s_sta_ip));
+        return;
+    }
+
+    /* Brief random jitter (200-450 ms) so two Bogs booting simultaneously don't race identically */
+    vTaskDelay(pdMS_TO_TICKS(200 + (esp_random() % 250)));
+    if (!s_connected) return;
+
+    /* Probe LAN for any existing responder to bog.local before registering convenience alias */
+    esp_ip4_addr_t existing_ip = { 0 };
+    esp_err_t qerr = mdns_query_a(BOG_MDNS_ALIAS, 750, &existing_ip);
+    if (!s_connected) return;
+
+    if (qerr == ESP_ERR_NOT_FOUND) {
+        esp_err_t aerr = mdns_delegate_hostname_add(BOG_MDNS_ALIAS, &addr_item);
+        if (aerr == ESP_OK) {
+            s_bog_alias_active = true;
+            ESP_LOGI(TAG, "Claimed convenience alias http://%s.local/ -> " IPSTR,
+                     BOG_MDNS_ALIAS, IP2STR(&s_sta_ip));
+        } else {
+            ESP_LOGW(TAG, "Failed to register bog.local alias: %s", esp_err_to_name(aerr));
+        }
+    } else if (qerr == ESP_OK) {
+        ESP_LOGI(TAG, "%s.local already claimed by " IPSTR " — skipping alias; using http://%s.local/",
+                 BOG_MDNS_ALIAS, IP2STR(&existing_ip), s_hostname);
+    } else {
+        ESP_LOGW(TAG, "bog.local probe returned %s — skipping alias", esp_err_to_name(qerr));
+    }
+}
+
+void wifi_mdns_refresh_personality(void)
+{
+    if (!s_mdns_inited) return;
+    const char *pers = current_personality_txt();
+    mdns_service_txt_item_set("_bog", "_tcp", "personality", pers);
+    ESP_LOGI(TAG, "Updated _bog._tcp TXT personality='%s'", pers);
 }
 
 static void ap_off_timer_cb(void *arg)
@@ -164,6 +257,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *ev = (ip_event_got_ip_t *)data;
+        s_sta_ip = ev->ip_info.ip;
         snprintf(s_ip_str, sizeof(s_ip_str), IPSTR, IP2STR(&ev->ip_info.ip));
         s_connected = true;
         s_retry_count = 0;
@@ -171,9 +265,10 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         s_prov_err[0] = '\0';
         esp_wifi_set_ps(WIFI_PS_NONE);
         ensure_mdns_init();
+        s_alias_probe_pending = true;
         ensure_sntp_init();
         web_server_start();
-        ESP_LOGI(TAG, "Bog Studio live at http://%s.local/ (http://%s/)", BOG_MDNS_HOST, s_ip_str);
+        ESP_LOGI(TAG, "Bog Studio live at http://%s.local/ (http://%s/)", s_hostname, s_ip_str);
 
         if (s_ap_active && s_ap_off_timer) {
             esp_timer_stop(s_ap_off_timer);
@@ -193,8 +288,8 @@ static void ensure_wifi_stack_init(void)
 
     s_sta_netif = esp_netif_create_default_wifi_sta();
     s_ap_netif  = esp_netif_create_default_wifi_ap();
-    esp_netif_set_hostname(s_sta_netif, BOG_MDNS_HOST);
-    esp_netif_set_hostname(s_ap_netif, BOG_MDNS_HOST);
+    esp_netif_set_hostname(s_sta_netif, s_hostname);
+    esp_netif_set_hostname(s_ap_netif, s_hostname);
 
     wifi_init_config_t wcfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&wcfg));
@@ -333,6 +428,12 @@ void wifi_forget_and_setup(void)
     storage_clear_net();
     s_allow_reconnect = false;
     s_connected = false;
+    s_alias_probe_pending = false;
+    s_sta_ip.addr = 0;
+    if (s_bog_alias_active && s_mdns_inited) {
+        mdns_delegate_hostname_remove(BOG_MDNS_ALIAS);
+        s_bog_alias_active = false;
+    }
     s_retry_count = 0;
     s_prov_status = WIFI_PROV_IDLE;
     s_prov_err[0] = '\0';
@@ -429,6 +530,56 @@ wifi_prov_status_t wifi_get_prov_status(char *err_buf, size_t err_len)
     return s_prov_status;
 }
 
+extern void bog_get_perf_stats(float *out_fps, float *out_render_ms);
+
+static void handle_import_json_cli(int len)
+{
+    if (len <= 0 || len > BOG_DESIGN_MAX_BYTES) {
+        printf("IMPORT_ERR invalid length %d (max %d)\n", len, BOG_DESIGN_MAX_BYTES);
+        return;
+    }
+    char *buf = heap_caps_malloc((size_t)len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) buf = malloc((size_t)len + 1);
+    if (!buf) {
+        printf("IMPORT_ERR OOM\n");
+        return;
+    }
+    printf("READY %d\n", len);
+    fflush(stdout);
+
+    int got = 0;
+    int idle_ms = 0;
+    while (got < len && idle_ms < 8000) {
+        int want = len - got;
+        if (want > 256) want = 256;
+        int r = usb_serial_jtag_read_bytes((uint8_t *)(buf + got), (size_t)want, pdMS_TO_TICKS(50));
+        if (r > 0) {
+            got += r;
+            idle_ms = 0;
+        } else {
+            idle_ms += 50;
+        }
+    }
+    if (got < len) {
+        free(buf);
+        printf("IMPORT_ERR timeout got %d/%d\n", got, len);
+        return;
+    }
+    buf[len] = '\0';
+
+    char err_msg[160] = {0};
+    int custom_cnt = 0, enabled_cnt = 0;
+    bool ok = design_io_import_json(buf, (size_t)len, err_msg, sizeof(err_msg), &custom_cnt, &enabled_cnt);
+    free(buf);
+    if (ok) {
+        printf("IMPORT_OK custom=%d enabled=%d v2_slots=%d\n",
+               custom_cnt, enabled_cnt, fidget_v2_used_count());
+    } else {
+        printf("IMPORT_ERR %s\n", err_msg[0] ? err_msg : "Invalid design");
+    }
+    fflush(stdout);
+}
+
 static void handle_cli_line(char *line)
 {
     size_t n = strlen(line);
@@ -443,6 +594,7 @@ static void handle_cli_line(char *line)
                "  START_SETUP                  Start Bog-Setup hotspot (bog.fidget)\n"
                "  GET_CONFIG                   Show current config, IP & status\n"
                "  CLEAR_CONFIG                 Clear Wi-Fi & enter setup hotspot\n"
+               "  FACTORY_RESET                Wipe all NVS data (resets Bog to an egg) & reboot\n"
                "  HELP                         Show this help\n");
     } else if (strncasecmp(line, "SET_WIFI ", 9) == 0) {
         char *args = line + 9;
@@ -464,18 +616,29 @@ static void handle_cli_line(char *line)
     } else if (strncasecmp(line, "GET_CONFIG", 10) == 0) {
         const bog_config_t *c = storage_get();
         const bog_power_status_t *p = power_get_status();
+        const bog_personality_info_t *pi = c->hatched ? storage_personality_info(c->personality) : NULL;
         printf("DeviceId: %s\nWiFi SSID: '%s' (connected=%d, ip=%s)\n"
                "AP Mode: %d (%s)\n"
-               "Bog Studio: http://%s.local/ (http://%s/)\n"
+               "Bog Studio: http://%s.local/ (http://%s/)%s\n"
+               "Personality: %s (hatched=%d, id=%u, boot_snd=%d)\n"
                "Battery: %d%% (chg=%d) | Vol: %u%% | Bright: %u%% | EnabledMask: 0x%010llx\n",
                s_dev_id, c->wifi_ssid, s_connected ? 1 : 0, s_ip_str,
                s_ap_active ? 1 : 0, BOG_AP_SSID,
-               BOG_MDNS_HOST, s_ip_str,
+               s_hostname, s_ip_str,
+               s_bog_alias_active ? " [+bog.local alias]" : "",
+               pi ? pi->name : "Unhatched (egg)", c->hatched ? 1 : 0, (unsigned)c->personality,
+               c->boot_sound_enabled ? 1 : 0,
                p->battery_pct, p->charging ? 1 : 0, c->volume, c->brightness,
                (unsigned long long)c->fidget_enabled_mask);
     } else if (strncasecmp(line, "CLEAR_CONFIG", 12) == 0) {
         wifi_forget_and_setup();
         printf("OK: Network config cleared; Setup AP '%s' active.\n", BOG_AP_SSID);
+    } else if (strncasecmp(line, "FACTORY_RESET", 13) == 0) {
+        printf("OK: Factory reset — wiping NVS and rebooting to egg...\n");
+        fflush(stdout);
+        storage_factory_reset();
+        vTaskDelay(pdMS_TO_TICKS(250));
+        esp_restart();
     } else if (strncasecmp(line, "CAP_BMP", 7) == 0) {
         usb_cap_send_bmp();
     } else if (strncasecmp(line, "CAP_JPG", 7) == 0) {
@@ -513,6 +676,29 @@ static void handle_cli_line(char *line)
                st.ephem_id[0], st.ephem_id[1], st.ephem_id[2], st.ephem_id[3], st.ephem_id[4], st.ephem_id[5],
                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    } else if (strncasecmp(line, "IMPORT_JSON ", 12) == 0) {
+        handle_import_json_cli(atoi(line + 12));
+    } else if (strncasecmp(line, "LAUNCH ", 7) == 0) {
+        int id = atoi(line + 7);
+        nav_request_launch(id);
+        power_wake_now();
+        printf("LAUNCH_OK id=%d\n", id);
+    } else if (strcasecmp(line, "RESET_LAYOUT") == 0) {
+        storage_reset_fidget_layout();
+        nav_request_reload();
+        printf("RESET_LAYOUT_OK\n");
+    } else if (strcasecmp(line, "V2_STAT") == 0) {
+        float fps = 0.0f, rms = 0.0f;
+        bog_get_perf_stats(&fps, &rms);
+        nvs_stats_t ns = {0};
+        nvs_get_stats(NULL, &ns);
+        printf("V2_STAT mode=%d id=%d fps=%.1f render_ms=%.1f dram=%u min_dram=%u psram=%u min_psram=%u v2_slots=%d nvs_used=%u nvs_free=%u\n",
+               (int)nav_get_mode(), nav_get_current_id(), fps, rms,
+               (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+               (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+               (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
+               (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
+               fidget_v2_used_count(), (unsigned)ns.used_entries, (unsigned)ns.free_entries);
     } else {
         printf("Unknown command '%s'. Type HELP for commands.\n", line);
     }
@@ -534,6 +720,10 @@ static void cli_task(void *arg)
     char line[256];
     int pos = 0;
     while (1) {
+        if (s_alias_probe_pending) {
+            s_alias_probe_pending = false;
+            handle_bog_alias_probe();
+        }
         uint8_t c = 0;
         int r = usb_serial_jtag_read_bytes(&c, 1, pdMS_TO_TICKS(40));
         if (r <= 0) {
@@ -557,6 +747,9 @@ void wifi_prov_init(void)
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     snprintf(s_dev_id, sizeof(s_dev_id), "bog-%02x%02x%02x%02x%02x%02x",
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    snprintf(s_id_suffix, sizeof(s_id_suffix), "%02x%02x", mac[4], mac[5]);
+    snprintf(s_hostname, sizeof(s_hostname), "bog-%s", s_id_suffix);
+    snprintf(s_service_inst, sizeof(s_service_inst), "Bog %s", s_id_suffix);
 
     ensure_wifi_stack_init();
     if (storage_get()->wifi_ssid[0] != '\0') {
@@ -591,4 +784,24 @@ void wifi_get_ip_str(char *buf, size_t len)
 void wifi_get_device_id(char *buf, size_t len)
 {
     strlcpy(buf, s_dev_id, len);
+}
+
+void wifi_get_hostname(char *buf, size_t len)
+{
+    strlcpy(buf, s_hostname, len);
+}
+
+void wifi_get_fqdn(char *buf, size_t len)
+{
+    snprintf(buf, len, "%s.local", s_hostname);
+}
+
+void wifi_get_id_suffix(char *buf, size_t len)
+{
+    strlcpy(buf, s_id_suffix, len);
+}
+
+bool wifi_has_bog_alias(void)
+{
+    return s_bog_alias_active;
 }

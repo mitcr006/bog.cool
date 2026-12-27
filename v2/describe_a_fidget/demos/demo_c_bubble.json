@@ -1,0 +1,222 @@
+{
+  "bog_design_version": 2,
+  "fidgets_v2": [
+    {
+      "slot": 2,
+      "name": "Hold Bubble",
+      "prompt": "a bubble that grows while you hold it and pops if you hold too long",
+      "accent_color": "#72EFDD",
+      "stage": {
+        "background": {
+          "type": "radial_gradient",
+          "color": "#162040",
+          "color_edge": "#070B19"
+        },
+        "rim": {
+          "behavior": "bounce",
+          "arena_radius_px": 202,
+          "restitution": 0.65,
+          "ring_color": "#38BDF8",
+          "ring_alpha": 65
+        }
+      },
+      "physics": {
+        "gravity_mode": "none",
+        "tilt_strength": 0.12,
+        "damping": 0.2,
+        "spring_stiffness": 0.65,
+        "spring_damping": 0.35
+      },
+      "quiet_state": {
+        "meters": [
+          {
+            "id": "inflation",
+            "initial": 0.15,
+            "min": 0.0,
+            "max": 1.0,
+            "decay_per_s": 0.07,
+            "recover_per_s": 0.06,
+            "rest_value": 0.15,
+            "display": "none"
+          }
+        ],
+        "counters": [
+          {
+            "id": "pops",
+            "wrap_at": 10,
+            "display": "subtle_dots",
+            "display_color": "#72EFDD"
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "main_bubble",
+          "shape": "circle",
+          "style": "bubble",
+          "color": "#72EFDD",
+          "color_alt": "#FF5C8A",
+          "alpha": 220,
+          "glow": 70,
+          "x": 0.0,
+          "y": 0.16,
+          "radius_px": 28,
+          "layer": 3,
+          "motion": "spring_anchor",
+          "meter_bindings": [
+            { "meter_id": "inflation", "property": "scale", "at_min": 0.65, "at_max": 3.55, "curve": "ease_out" },
+            { "meter_id": "inflation", "property": "wobble", "at_min": 0.0, "at_max": 0.9, "curve": "ease_in" },
+            { "meter_id": "inflation", "property": "color_mix", "at_min": 0.0, "at_max": 0.92, "curve": "ease_in" },
+            { "meter_id": "inflation", "property": "glow", "at_min": 45, "at_max": 95, "curve": "linear" }
+          ]
+        },
+        {
+          "id": "ambient_b1",
+          "shape": "circle",
+          "style": "bubble",
+          "color": "#93C5FD",
+          "alpha": 110,
+          "glow": 30,
+          "x": -0.58,
+          "y": -0.1,
+          "radius_px": 10,
+          "layer": 1,
+          "motion": "bob",
+          "motion_speed": 0.9,
+          "motion_amplitude_px": 10
+        },
+        {
+          "id": "ambient_b2",
+          "shape": "circle",
+          "style": "bubble",
+          "color": "#C4B5FD",
+          "alpha": 105,
+          "glow": 30,
+          "x": 0.56,
+          "y": 0.36,
+          "radius_px": 12,
+          "layer": 1,
+          "motion": "bob",
+          "motion_speed": 0.75,
+          "motion_amplitude_px": 12
+        }
+      ],
+      "particles": {
+        "budget": 44,
+        "emitters": [
+          {
+            "id": "pop_droplets",
+            "shape": "circle",
+            "color_start": "#E0F2FE",
+            "color_end": "#72EFDD",
+            "max_particles": 32,
+            "size_px_min": 2.5,
+            "size_px_max": 7.0,
+            "life_s_min": 0.35,
+            "life_s_max": 0.85,
+            "speed_px_s_min": 95,
+            "speed_px_s_max": 280,
+            "angle_deg": 0,
+            "spread_deg": 360,
+            "gravity_y": 0.25,
+            "drag": 0.22,
+            "glow": 75
+          },
+          {
+            "id": "pop_rings",
+            "shape": "ring",
+            "color_start": "#FF5C8A",
+            "color_end": "#72EFDD",
+            "max_particles": 12,
+            "size_px_min": 8.0,
+            "size_px_max": 18.0,
+            "life_s_min": 0.25,
+            "life_s_max": 0.55,
+            "speed_px_s_min": 45,
+            "speed_px_s_max": 140,
+            "angle_deg": 0,
+            "spread_deg": 360,
+            "drag": 0.3,
+            "glow": 80
+          }
+        ]
+      },
+      "face": {
+        "mode": "peek_top",
+        "scale": 0.52,
+        "default_expr": "happy",
+        "look_at": "primary_actor",
+        "tint_color": "#72EFDD"
+      },
+      "gestures": [
+        {
+          "type": "hold",
+          "target": "stage",
+          "cooldown_ms": 220,
+          "actions": [
+            { "kind": "meter_delta", "meter_id": "inflation", "delta": 0.36, "continuous": true },
+            { "kind": "play_sound", "sound": "hum", "pitch": 0.85, "volume": 0.34, "pitch_by_meter": "inflation" },
+            { "kind": "play_haptic", "effect": "tick", "scale": 0.4 }
+          ]
+        },
+        {
+          "type": "release",
+          "target": "stage",
+          "actions": [
+            { "kind": "actor_impulse", "target": "actor:main_bubble", "mode": "wobble", "strength": 0.7 },
+            { "kind": "play_sound", "sound": "boing", "pitch": 1.15, "volume": 0.45 },
+            { "kind": "play_haptic", "effect": "tick", "scale": 0.5 },
+            { "kind": "face_react", "expr": "content", "hold_s": 1.2 }
+          ]
+        },
+        {
+          "type": "tap",
+          "target": "actor:main_bubble",
+          "actions": [
+            { "kind": "actor_impulse", "target": "actor:main_bubble", "mode": "wobble", "strength": 0.5 },
+            { "kind": "play_sound", "sound": "plink", "pitch": 1.25, "volume": 0.45 },
+            { "kind": "play_haptic", "effect": "tick", "scale": 0.45 },
+            { "kind": "face_react", "expr": "happy", "hold_s": 1.0 }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "trigger": "meter_gte",
+          "meter_id": "inflation",
+          "threshold": 0.72,
+          "edge_only": true,
+          "cooldown_ms": 700,
+          "actions": [
+            { "kind": "face_react", "expr": "surprised", "hold_s": 1.6, "squash": 0.25 },
+            { "kind": "play_haptic", "effect": "heartbeat", "scale": 0.7 }
+          ]
+        },
+        {
+          "trigger": "meter_gte",
+          "meter_id": "inflation",
+          "threshold": 0.98,
+          "edge_only": true,
+          "cooldown_ms": 500,
+          "actions": [
+            { "kind": "play_sound", "sound": "pop", "pitch": 1.0, "pitch_jitter": 0.1, "volume": 0.92 },
+            { "kind": "play_haptic", "effect": "pop", "scale": 1.0 },
+            { "kind": "spawn_particles", "emitter_id": "pop_droplets", "count": 24, "at": "actor", "actor_id": "main_bubble" },
+            { "kind": "spawn_particles", "emitter_id": "pop_rings", "count": 8, "at": "actor", "actor_id": "main_bubble" },
+            { "kind": "face_react", "expr": "surprised", "hold_s": 1.5, "squash": 0.85, "sparkles": true },
+            { "kind": "meter_set", "meter_id": "inflation", "value": 0.15 },
+            { "kind": "actor_respawn", "target": "actor:main_bubble", "delay_s": 0.55 },
+            { "kind": "increment_counter", "counter_id": "pops", "by": 1 }
+          ]
+        }
+      ],
+      "idle": {
+        "after_s": 10.0,
+        "ambient_motion": "gentle_breathe",
+        "ambient_strength": 0.35,
+        "face_expr": "content",
+        "dim_factor": 0.88
+      }
+    }
+  ]
+}

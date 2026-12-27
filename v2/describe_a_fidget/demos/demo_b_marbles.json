@@ -1,0 +1,232 @@
+{
+  "bog_design_version": 2,
+  "fidgets_v2": [
+    {
+      "slot": 1,
+      "name": "Clack Marbles",
+      "prompt": "marbles that roll with tilt and clack together",
+      "accent_color": "#38BDF8",
+      "stage": {
+        "background": {
+          "type": "vignette",
+          "color": "#131C2B",
+          "color_edge": "#060911"
+        },
+        "rim": {
+          "behavior": "bounce",
+          "arena_radius_px": 204,
+          "restitution": 0.76,
+          "ring_color": "#475569",
+          "ring_alpha": 120
+        }
+      },
+      "physics": {
+        "gravity_mode": "tilt",
+        "gravity_strength": 0.0,
+        "tilt_strength": 0.88,
+        "damping": 0.035,
+        "max_speed_px_s": 760,
+        "actor_collisions": true,
+        "actor_restitution": 0.93
+      },
+      "quiet_state": {
+        "counters": [
+          {
+            "id": "clacks",
+            "wrap_at": 0,
+            "display": "none"
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "marble_sky",
+          "shape": "circle",
+          "style": "glossy",
+          "color": "#38BDF8",
+          "glow": 35,
+          "x": 0.0,
+          "y": 0.0,
+          "radius_px": 20,
+          "layer": 2,
+          "motion": "dynamic",
+          "collidable": true,
+          "draggable": true,
+          "mass": 1.0
+        },
+        {
+          "id": "marble_mint",
+          "shape": "circle",
+          "style": "glossy",
+          "color": "#35C74A",
+          "glow": 35,
+          "x": -0.34,
+          "y": -0.22,
+          "radius_px": 19,
+          "layer": 2,
+          "motion": "dynamic",
+          "collidable": true,
+          "draggable": true,
+          "mass": 0.95
+        },
+        {
+          "id": "marble_rose",
+          "shape": "circle",
+          "style": "glossy",
+          "color": "#FF5C8A",
+          "glow": 35,
+          "x": 0.34,
+          "y": -0.22,
+          "radius_px": 21,
+          "layer": 2,
+          "motion": "dynamic",
+          "collidable": true,
+          "draggable": true,
+          "mass": 1.15
+        },
+        {
+          "id": "marble_amber",
+          "shape": "circle",
+          "style": "glossy",
+          "color": "#FFD166",
+          "glow": 35,
+          "x": -0.36,
+          "y": 0.26,
+          "radius_px": 18,
+          "layer": 2,
+          "motion": "dynamic",
+          "collidable": true,
+          "draggable": true,
+          "mass": 0.88
+        },
+        {
+          "id": "marble_violet",
+          "shape": "circle",
+          "style": "glossy",
+          "color": "#A78BFA",
+          "glow": 35,
+          "x": 0.36,
+          "y": 0.26,
+          "radius_px": 20,
+          "layer": 2,
+          "motion": "dynamic",
+          "collidable": true,
+          "draggable": true,
+          "mass": 1.0
+        },
+        {
+          "id": "marble_coral",
+          "shape": "circle",
+          "style": "glossy",
+          "color": "#FB923C",
+          "glow": 35,
+          "x": 0.0,
+          "y": -0.46,
+          "radius_px": 19,
+          "layer": 2,
+          "motion": "dynamic",
+          "collidable": true,
+          "draggable": true,
+          "mass": 0.95
+        },
+        {
+          "id": "marble_pearl",
+          "shape": "circle",
+          "style": "glossy",
+          "color": "#F1F5F9",
+          "glow": 45,
+          "x": 0.0,
+          "y": 0.46,
+          "radius_px": 22,
+          "layer": 2,
+          "motion": "dynamic",
+          "collidable": true,
+          "draggable": true,
+          "mass": 1.25
+        }
+      ],
+      "particles": {
+        "budget": 20,
+        "emitters": [
+          {
+            "id": "clack_glint",
+            "shape": "circle",
+            "color_start": "#FFFFFF",
+            "color_end": "#94A3B8",
+            "max_particles": 20,
+            "size_px_min": 1.5,
+            "size_px_max": 3.5,
+            "life_s_min": 0.12,
+            "life_s_max": 0.28,
+            "speed_px_s_min": 40,
+            "speed_px_s_max": 120,
+            "angle_deg": 0,
+            "spread_deg": 360,
+            "drag": 0.3,
+            "glow": 60
+          }
+        ]
+      },
+      "face": {
+        "mode": "none"
+      },
+      "gestures": [
+        {
+          "type": "flick",
+          "target": "any_actor",
+          "actions": [
+            { "kind": "actor_impulse", "target": "touched", "mode": "flick_vel", "strength": 0.85 },
+            { "kind": "play_sound", "sound": "click", "pitch": 1.1, "volume": 0.45, "scale_by_impact": true },
+            { "kind": "play_haptic", "effect": "tick", "scale": 0.6, "scale_by_impact": true }
+          ]
+        },
+        {
+          "type": "tap",
+          "target": "stage",
+          "actions": [
+            { "kind": "actor_impulse", "target": "all_dynamic", "mode": "radial_out", "strength": 0.42 },
+            { "kind": "play_sound", "sound": "click", "pitch": 0.95, "volume": 0.4 },
+            { "kind": "play_haptic", "effect": "tick", "scale": 0.5 }
+          ]
+        },
+        {
+          "type": "shake",
+          "target": "stage",
+          "actions": [
+            { "kind": "actor_impulse", "target": "all_dynamic", "mode": "scatter", "strength": 0.95 },
+            { "kind": "play_sound", "sound": "clack", "pitch": 1.05, "pitch_jitter": 0.2, "volume": 0.78 },
+            { "kind": "play_haptic", "effect": "double", "scale": 0.8 }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "trigger": "actor_collide",
+          "min_impact_speed": 38,
+          "cooldown_ms": 45,
+          "actions": [
+            { "kind": "play_sound", "sound": "clack", "pitch": 1.05, "pitch_jitter": 0.22, "volume": 0.82, "scale_by_impact": true },
+            { "kind": "play_haptic", "effect": "clack", "scale": 0.9, "scale_by_impact": true },
+            { "kind": "spawn_particles", "emitter_id": "clack_glint", "count": 3, "at": "collision" },
+            { "kind": "increment_counter", "counter_id": "clacks", "by": 1 }
+          ]
+        },
+        {
+          "trigger": "rim_collide",
+          "min_impact_speed": 50,
+          "cooldown_ms": 55,
+          "actions": [
+            { "kind": "play_sound", "sound": "bounce", "pitch": 0.95, "pitch_jitter": 0.14, "volume": 0.6, "scale_by_impact": true },
+            { "kind": "play_haptic", "effect": "tick", "scale": 0.65, "scale_by_impact": true }
+          ]
+        }
+      ],
+      "idle": {
+        "after_s": 15.0,
+        "ambient_motion": "settle",
+        "ambient_strength": 0.2,
+        "dim_factor": 0.88
+      }
+    }
+  ]
+}

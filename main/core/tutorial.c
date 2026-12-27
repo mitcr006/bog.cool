@@ -2,6 +2,7 @@
 #include "core/haptics.h"
 #include "core/storage.h"
 #include "audio/audio_engine.h"
+#include "voice/voice_engine.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,7 +11,7 @@
 #define M_PI 3.14159265358979323846f
 #endif
 
-#define TUT_STEPS 7
+#define TUT_STEPS 8
 
 /* Physical side-button bezel angles on Waveshare ESP32-S3-Touch-AMOLED-1.75C:
  *   0 rad = 3 o'clock, negative = CCW (up), positive = CW (down).
@@ -29,6 +30,9 @@ static struct {
     float celeb_t;
     char  celeb_word[16];
     float poke_bounce;  /* micro-squash when face is poked on step 1 */
+    bool  voice_started;   /* true while tutorial step 5 initiated a live PTT session */
+    bool  voice_retry_hint;/* true if user released silently on step 5 */
+    bool  voice_warmup_hold; /* true if user practiced hold while model was still warming up */
 } s;
 
 static void draw_text_centered(gfx_ctx_t *g, int cy_top, const char *txt, int scale, gfx_color_t col, uint8_t alpha)
@@ -144,14 +148,48 @@ static void draw_gear_glyph(gfx_ctx_t *g, float cx, float cy, float r, gfx_color
     gfx_fill_circle_a(g, cx, cy, r * 0.25f, gfx_hex(0x060911), alpha);
 }
 
+static void draw_mic_glyph(gfx_ctx_t *g, float cx, float cy, gfx_color_t col, float lvl, bool listening, float t, uint8_t alpha)
+{
+    /* Soft radial glow behind the mic */
+    float glow_r = listening ? (40.0f + lvl * 22.0f) : (32.0f + 4.0f * sinf(t * 3.5f));
+    gfx_glow_circle(g, cx, cy - 4.0f, 18.0f, glow_r, col, (uint8_t)((int)alpha * (listening ? 120 : 65) / 255));
+
+    /* Mic capsule body */
+    gfx_fill_rrect_a(g, cx - 12.0f, cy - 28.0f, 24.0f, 34.0f, 12.0f, col, alpha);
+    /* Cradle arc */
+    gfx_arc(g, cx, cy - 2.0f, 20.0f, 0.15f, M_PI - 0.15f, 4.2f, col, alpha);
+    /* Stand stem + base */
+    gfx_capsule(g, cx, cy + 18.0f, cx, cy + 28.0f, 3.5f, col, alpha);
+    gfx_capsule(g, cx - 13.0f, cy + 28.0f, cx + 13.0f, cy + 28.0f, 3.5f, col, alpha);
+
+    /* Reactive soundwave equalizer bars flanking the mic */
+    for (int side = -1; side <= 1; side += 2) {
+        for (int b = 0; b < 2; b++) {
+            float bx = cx + (float)side * (34.0f + (float)b * 14.0f);
+            float ph = t * (listening ? 9.0f : 4.2f) + (float)b * 1.3f + (side > 0 ? 0.8f : 0.0f);
+            float wv = 0.5f + 0.5f * sinf(ph);
+            float bh = listening
+                           ? (8.0f + (0.25f + lvl * 0.75f) * (14.0f + wv * 20.0f) * (b == 0 ? 1.0f : 0.72f))
+                           : (6.0f + wv * (b == 0 ? 14.0f : 9.0f));
+            gfx_capsule(g, bx, cy - 4.0f - bh * 0.5f, bx, cy - 4.0f + bh * 0.5f, 4.2f, col, alpha);
+        }
+    }
+}
+
 static void advance_step(int next_step)
 {
+    if (s.voice_started) {
+        voice_ptt_end();
+        s.voice_started = false;
+    }
     s.step = next_step;
     s.t = 0.0f;
     s.fade = 0.0f;
     s.celebrating = false;
     s.celeb_t = 0.0f;
     s.poke_bounce = 0.0f;
+    s.voice_retry_hint = false;
+    s.voice_warmup_hold = false;
 }
 
 static void trigger_step_success(const char *word, sfx_id_t sfx, HapticEffect hap)
@@ -176,6 +214,10 @@ void tutorial_enter(void)
 
 void tutorial_exit(void)
 {
+    if (s.voice_started) {
+        voice_ptt_end();
+        s.voice_started = false;
+    }
     s.active = false;
 }
 
@@ -283,17 +325,69 @@ tutorial_action_t tutorial_tick(float dt, const bog_input_t *in)
         }
         break;
 
-    case 5: /* Swipe down from top on Face -> Settings */
-        if (in->swipe_down) {
-            trigger_step_success("PERFECT!", SFX_POP, HAPTIC_TICK);
+    case 5: { /* Hold bottom button -> Talk to Bog (on-device voice commands) */
+        voice_result_t vres;
+        if (voice_poll_result(&vres)) {
+            s.voice_started = false;
+            if (vres.recognized || vres.raw_phonemes[0] != '\0') {
+                s.voice_retry_hint = false;
+                trigger_step_success("HEARD YOU!", SFX_SUCCESS, HAPTIC_SUCCESS);
+            } else {
+                s.voice_retry_hint = true;
+                audio_play_sfx(SFX_ERROR, 1.0f, 0.55f);
+                haptics_play(HAPTIC_TICK);
+            }
+            break;
+        }
+
+        if (s.voice_started) {
+            if (!in->boot_held && voice_get_state() == VOICE_STATE_LISTENING) {
+                voice_ptt_end();
+            }
+            break;
+        }
+
+        if (s.voice_warmup_hold) {
+            if (!in->boot_held) {
+                s.voice_warmup_hold = false;
+                trigger_step_success("GOT IT!", SFX_SUCCESS, HAPTIC_SUCCESS);
+            }
+            break;
+        }
+
+        if (in->boot_long_press) {
+            s.voice_retry_hint = false;
+            voice_state_t vst = voice_get_state();
+            if (vst == VOICE_STATE_IDLE) {
+                haptics_play(HAPTIC_CLICK);
+                audio_play_sfx(SFX_READY, 1.15f, 0.70f);
+                voice_ptt_begin();
+                s.voice_started = true;
+            } else {
+                /* Voice still warming up right after first boot: still reward the hold gesture */
+                haptics_play(HAPTIC_CLICK);
+                audio_play_sfx(SFX_READY, 1.15f, 0.70f);
+                s.voice_warmup_hold = true;
+            }
         } else if (hit_next) {
             audio_play_sfx(SFX_CLICK, 1.10f, 0.60f);
             haptics_play(HAPTIC_TICK);
             advance_step(6);
         }
         break;
+    }
 
-    case 6: /* All set! */
+    case 6: /* Swipe down from top on Face -> Settings */
+        if (in->swipe_down) {
+            trigger_step_success("PERFECT!", SFX_POP, HAPTIC_TICK);
+        } else if (hit_next) {
+            audio_play_sfx(SFX_CLICK, 1.10f, 0.60f);
+            haptics_play(HAPTIC_TICK);
+            advance_step(7);
+        }
+        break;
+
+    case 7: /* All set! */
         if (hit_next || in->tap || in->power_key_press || in->boot_down_edge || in->boot_short_press) {
             if (in->boot_down_edge || in->boot_short_press) input_suppress_boot_press();
             s.active = false;
@@ -420,7 +514,7 @@ void tutorial_render(gfx_ctx_t *g)
         draw_text_centered(g, 226, "BOTTOM BUTTON", 3, gold, a);
         if (storage_get()->button_control) {
             draw_text_centered(g, 266, "CYCLE FAVOURITES", 2, white, a);
-            draw_text_centered(g, 290, "2X: BACK  HOLD: HOME", 2, muted, a);
+            draw_text_centered(g, 290, "1X: NEXT   2X: BACK", 2, muted, a);
             draw_text_centered(g, 314, "TRY PRESSING IT!", 2, muted, a);
         } else {
             draw_text_centered(g, 266, "PRESS TO GO HOME", 2, white, a);
@@ -429,7 +523,40 @@ void tutorial_render(gfx_ctx_t *g)
         break;
     }
 
-    case 5: { /* Swipe down from top on Face -> Settings */
+    case 5: { /* Hold bottom button -> Talk to Bog (Voice Commands) */
+        bool active_mic = s.voice_started || s.voice_warmup_hold;
+        voice_state_t vst = voice_get_state();
+        float lvl = s.voice_started ? voice_get_level() : (s.voice_warmup_hold ? 0.45f : 0.0f);
+        gfx_color_t mic_col = (vst == VOICE_STATE_THINKING) ? gfx_hex(0xFFD166) : green;
+
+        if (active_mic) {
+            float ring_w = 8.0f + lvl * 12.0f;
+            gfx_ring(g, GFX_CX, GFX_CY, 224.0f - ring_w * 0.35f, ring_w, mic_col, 220);
+        } else {
+            draw_bezel_pointer(g, BTN_BOTTOM_ANGLE, green, s.t, a);
+        }
+
+        draw_mic_glyph(g, GFX_CX - (active_mic ? 0.0f : 12.0f), 152.0f, mic_col, lvl, active_mic, s.t, a);
+
+        if (active_mic) {
+            const char *st_lbl = (vst == VOICE_STATE_THINKING) ? "THINKING..." : "SPEAK NOW!";
+            draw_text_centered(g, 226, st_lbl, 3, mic_col, a);
+            draw_text_centered(g, 268, "TRY: LAVA LAMP", 2, white, a);
+            draw_text_centered(g, 294, "RELEASE WHEN DONE", 2, muted, a);
+        } else {
+            draw_text_centered(g, 226, "HOLD TO TALK", 3, green, a);
+            draw_text_centered(g, 266, "HOLD BOTTOM BUTTON", 2, white, a);
+            if (s.voice_retry_hint) {
+                draw_text_centered(g, 292, "HOLD & SAY A PHRASE!", 2, gfx_hex(0xFFD166), a);
+            } else {
+                draw_text_centered(g, 292, "SAY \"LAVA LAMP\"", 2, muted, a);
+            }
+            draw_text_centered(g, 316, "OR \"OPEN SPINNER\"", 2, muted, a);
+        }
+        break;
+    }
+
+    case 6: { /* Swipe down from top on Face -> Settings */
         gfx_color_t sky = gfx_hex(0x38BDF8);
         float pulse = 0.5f + 0.5f * sinf(s.t * 6.0f);
         /* Top bezel arc at 12 o'clock */
@@ -454,7 +581,7 @@ void tutorial_render(gfx_ctx_t *g)
         break;
     }
 
-    case 6: { /* All set! */
+    case 7: { /* All set! */
         draw_mini_bog(g, GFX_CX, 158.0f, 64.0f, true, false, s.t, a);
         /* Twinkling sparkles around Bog */
         for (int i = 0; i < 6; i++) {

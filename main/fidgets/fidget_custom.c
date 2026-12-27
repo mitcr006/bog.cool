@@ -1,5 +1,6 @@
 /* Procedural Custom Fidget Engine — 8 interactive tactile engines driven by bog_custom_fidget_t specs */
 #include "fidgets/fidget_custom.h"
+#include "fidgets/fidget_v2.h"
 #include "core/haptics.h"
 #include "core/storage.h"
 #include "audio/audio_engine.h"
@@ -1068,6 +1069,7 @@ static fidget_desc_t s_descs[BOG_MAX_CUSTOM] = {
 
 void fidget_custom_sync_descs(void)
 {
+    fidget_v2_sync_descs();
     const bog_config_t *cfg = storage_get();
     for (int i = 0; i < BOG_MAX_CUSTOM; i++) {
         if (cfg->custom[i].used && cfg->custom[i].name[0] != '\0') {
@@ -1084,6 +1086,9 @@ void fidget_custom_sync_descs(void)
 const fidget_desc_t *fidget_custom_get_desc(int slot)
 {
     if (slot < 0 || slot >= BOG_MAX_CUSTOM) return NULL;
+    if (fidget_v2_slot_used(slot)) {
+        return fidget_v2_get_desc(slot);
+    }
     if (!storage_get()->custom[slot].used) return NULL;
     return &s_descs[slot];
 }

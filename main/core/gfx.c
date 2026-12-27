@@ -321,6 +321,39 @@ void gfx_fill_ellipse_rot(gfx_ctx_t *g, float cx, float cy, float rx, float ry, 
     }
 }
 
+void gfx_fill_ellipse_rot_a(gfx_ctx_t *g, float cx, float cy, float rx, float ry, float angle_rad, gfx_color_t color, uint8_t alpha)
+{
+    if (alpha <= 3 || rx <= 0.4f || ry <= 0.4f) return;
+    if (alpha >= 252) {
+        gfx_fill_ellipse_rot(g, cx, cy, rx, ry, angle_rad, color);
+        return;
+    }
+    float ca = cosf(angle_rad), sa = sinf(angle_rad);
+    float max_r = (rx > ry ? rx : ry) + 1.0f;
+    float inv_rx2 = 1.0f / (rx * rx);
+    float inv_ry2 = 1.0f / (ry * ry);
+    float A = ca * ca * inv_rx2 + sa * sa * inv_ry2;
+    float B_k = 2.0f * ca * sa * (inv_rx2 - inv_ry2);
+    float C_k = sa * sa * inv_rx2 + ca * ca * inv_ry2;
+    float inv_2A = 0.5f / A;
+
+    int y0 = (int)floorf(cy - max_r);
+    int y1 = (int)ceilf(cy + max_r);
+    for (int py = y0; py <= y1; py++) {
+        float dy = ((float)py + 0.5f) - cy;
+        float B = B_k * dy;
+        float C = C_k * dy * dy - 1.0f;
+        float disc = B * B - 4.0f * A * C;
+        if (disc <= 0.0f) continue;
+        float sd = sqrtf(disc);
+        float x_left = cx + (-B - sd) * inv_2A;
+        float x_right = cx + (-B + sd) * inv_2A;
+        int lx = (int)floorf(x_left + 0.5f);
+        int rx_i = (int)floorf(x_right - 0.5f);
+        if (lx <= rx_i) gfx_hline_a(g, lx, rx_i, py, color, alpha);
+    }
+}
+
 void gfx_line(gfx_ctx_t *g, float x0f, float y0f, float x1f, float y1f, gfx_color_t color)
 {
     int x0 = (int)roundf(x0f), y0 = (int)roundf(y0f);
@@ -468,6 +501,67 @@ void gfx_fill_poly(gfx_ctx_t *g, const float *xs, const float *ys, int n, gfx_co
             if (lx <= rx) gfx_hline(g, lx, rx, py, color);
         }
     }
+}
+
+void gfx_fill_poly_a(gfx_ctx_t *g, const float *xs, const float *ys, int n, gfx_color_t color, uint8_t alpha)
+{
+    if (n < 3 || n > 32 || alpha <= 3) return;
+    if (alpha >= 252) {
+        gfx_fill_poly(g, xs, ys, n, color);
+        return;
+    }
+    float miny = ys[0], maxy = ys[0];
+    for (int i = 1; i < n; i++) {
+        if (ys[i] < miny) miny = ys[i];
+        if (ys[i] > maxy) maxy = ys[i];
+    }
+    int iy0 = (int)floorf(miny), iy1 = (int)ceilf(maxy);
+    float nodes[32];
+    for (int py = iy0; py <= iy1; py++) {
+        float fy = (float)py + 0.5f;
+        int cnt = 0;
+        int j = n - 1;
+        for (int i = 0; i < n; i++) {
+            if ((ys[i] < fy && ys[j] >= fy) || (ys[j] < fy && ys[i] >= fy)) {
+                nodes[cnt++] = xs[i] + (fy - ys[i]) / (ys[j] - ys[i]) * (xs[j] - xs[i]);
+            }
+            j = i;
+        }
+        for (int i = 1; i < cnt; i++) {
+            float key = nodes[i];
+            int k = i - 1;
+            while (k >= 0 && nodes[k] > key) { nodes[k + 1] = nodes[k]; k--; }
+            nodes[k + 1] = key;
+        }
+        for (int i = 0; i + 1 < cnt; i += 2) {
+            int lx = (int)floorf(nodes[i] + 0.5f);
+            int rx = (int)floorf(nodes[i + 1] - 0.5f);
+            if (lx <= rx) gfx_hline_a(g, lx, rx, py, color, alpha);
+        }
+    }
+}
+
+void gfx_draw_teardrop(gfx_ctx_t *g, float cx, float cy, float r, float aspect, float rot_rad, gfx_color_t color, uint8_t alpha)
+{
+    if (r <= 1.0f || alpha <= 3) return;
+    if (aspect < 0.2f) aspect = 0.2f;
+    if (aspect > 5.0f) aspect = 5.0f;
+    /* Parametric 16-vertex smooth teardrop (tip at -y, rounded bulb at +y) */
+    float xs[16], ys[16];
+    float ca = cosf(rot_rad), sa = sinf(rot_rad);
+    float rx = r * aspect;
+    float ry = r * 1.35f;
+    for (int i = 0; i < 16; i++) {
+        float t = (float)i * (2.0f * M_PI / 16.0f);
+        /* Classic smooth flame/teardrop curve: pinched tip at -y (top), rounded bulb at +y (bottom) */
+        float st = sinf(t);
+        float ct = cosf(t);
+        float lx = rx * st * (0.5f + 0.5f * ct);
+        float ly = ry * (ct - 0.28f);
+        xs[i] = cx + lx * ca - ly * sa;
+        ys[i] = cy + lx * sa + ly * ca;
+    }
+    gfx_fill_poly_a(g, xs, ys, 16, color, alpha);
 }
 
 void gfx_draw_star(gfx_ctx_t *g, float cx, float cy, float r_outer, float r_inner, float rot_rad, gfx_color_t color)

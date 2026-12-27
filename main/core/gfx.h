@@ -79,6 +79,7 @@ void gfx_glow_circle(gfx_ctx_t *g, float cx, float cy, float r_inner, float r_ou
 
 void gfx_fill_ellipse(gfx_ctx_t *g, float cx, float cy, float rx, float ry, gfx_color_t color);
 void gfx_fill_ellipse_rot(gfx_ctx_t *g, float cx, float cy, float rx, float ry, float angle_rad, gfx_color_t color);
+void gfx_fill_ellipse_rot_a(gfx_ctx_t *g, float cx, float cy, float rx, float ry, float angle_rad, gfx_color_t color, uint8_t alpha);
 
 void gfx_line(gfx_ctx_t *g, float x0, float y0, float x1, float y1, gfx_color_t color);
 void gfx_capsule(gfx_ctx_t *g, float x0, float y0, float x1, float y1, float radius, gfx_color_t color, uint8_t alpha);
@@ -86,10 +87,12 @@ void gfx_arc(gfx_ctx_t *g, float cx, float cy, float r, float start_rad, float e
 
 void gfx_fill_triangle(gfx_ctx_t *g, float x0, float y0, float x1, float y1, float x2, float y2, gfx_color_t color);
 void gfx_fill_poly(gfx_ctx_t *g, const float *xs, const float *ys, int n, gfx_color_t color);
+void gfx_fill_poly_a(gfx_ctx_t *g, const float *xs, const float *ys, int n, gfx_color_t color, uint8_t alpha);
 
 /* Expressive procedural glyphs */
 void gfx_draw_star(gfx_ctx_t *g, float cx, float cy, float r_outer, float r_inner, float rot_rad, gfx_color_t color);
 void gfx_draw_heart(gfx_ctx_t *g, float cx, float cy, float size, gfx_color_t color);
+void gfx_draw_teardrop(gfx_ctx_t *g, float cx, float cy, float r, float aspect, float rot_rad, gfx_color_t color, uint8_t alpha);
 void gfx_draw_spiral(gfx_ctx_t *g, float cx, float cy, float max_r, float turns, float rot_rad, float thickness, gfx_color_t color);
 void gfx_draw_battery_low(gfx_ctx_t *g, float cx, float cy, int pct, gfx_color_t color);
 

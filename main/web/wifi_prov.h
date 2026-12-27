@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 #define BOG_AP_SSID      "Bog-Setup"
-#define BOG_MDNS_HOST    "bog"
+#define BOG_MDNS_ALIAS   "bog"
 
 typedef enum {
     WIFI_PROV_IDLE = 0,
@@ -28,6 +28,11 @@ void wifi_prov_init(void);
 bool wifi_is_connected(void);
 void wifi_get_ip_str(char *buf, size_t len);
 void wifi_get_device_id(char *buf, size_t len);
+void wifi_get_hostname(char *buf, size_t len);       /* e.g. "bog-3ab0" */
+void wifi_get_fqdn(char *buf, size_t len);           /* e.g. "bog-3ab0.local" */
+void wifi_get_id_suffix(char *buf, size_t len);      /* e.g. "3ab0" */
+bool wifi_has_bog_alias(void);
+void wifi_mdns_refresh_personality(void);
 void wifi_reconnect_from_storage(void);
 
 bool wifi_is_ap_mode(void);

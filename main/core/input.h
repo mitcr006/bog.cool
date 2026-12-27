@@ -43,6 +43,7 @@ typedef struct {
     bool pickup_motion;
 
     bool boot_down_edge;     /* debounced press-down edge (instant haptic ack) */
+    bool boot_held;          /* debounced bottom button currently held down */
     bool boot_short_press;   /* legacy short release (< 600 ms) */
     bool boot_single_press;  /* single press resolved (no 2nd press within 350 ms) */
     bool boot_double_press;  /* two presses within 350 ms */

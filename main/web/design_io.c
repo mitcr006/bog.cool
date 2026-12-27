@@ -1,9 +1,11 @@
 #include "web/design_io.h"
+#include "web/design_v2_io.h"
 #include "web/ota_mgr.h"
 #include "core/storage.h"
 #include "core/haptics.h"
 #include "core/power.h"
 #include "core/nav.h"
+#include "fidgets/fidget_catalogue.h"
 #include "fidgets/fidget_custom.h"
 #include "audio/audio_engine.h"
 #include <ctype.h>
@@ -54,7 +56,7 @@ int design_io_export_json(char *dst, size_t dst_sz)
         cfg->haptics_enabled ? "true" : "false", (unsigned)cfg->haptics_intensity);
     if (pos < 0 || (size_t)pos >= dst_sz - 32) return -1;
 
-    for (int i = 0; i < BOG_MAX_FIDGETS; i++) {
+    for (int i = 0; i < cfg->fidget_order_count && i < BOG_MAX_FIDGETS; i++) {
         int n = snprintf(dst + pos, dst_sz - (size_t)pos, "%s%u", i ? "," : "", (unsigned)cfg->fidget_order[i]);
         if (n < 0 || (size_t)(pos + n) >= dst_sz - 32) return -1;
         pos += n;
@@ -65,7 +67,7 @@ int design_io_export_json(char *dst, size_t dst_sz)
     pos += n;
 
     bool first = true;
-    for (int i = 0; i < BOG_MAX_FIDGETS; i++) {
+    for (int i = 0; i < cfg->fidget_order_count && i < BOG_MAX_FIDGETS; i++) {
         uint8_t id = cfg->fidget_order[i];
         if (id < BOG_MAX_FIDGETS && (cfg->fidget_enabled_mask & (1ULL << id)) != 0) {
             n = snprintf(dst + pos, dst_sz - (size_t)pos, "%s%u", first ? "" : ",", (unsigned)id);
@@ -470,7 +472,7 @@ static bool parse_id_array(jparse_t *p, uint8_t *out_order, int *out_cnt, uint64
             long id = -1;
             size_t saved = p->pos;
             if (jparse_int(p, &id)) {
-                if (id >= 0 && id < BOG_MAX_FIDGETS) {
+                if (fidget_catalogue_is_valid_id((int)id)) {
                     if (out_order && out_cnt && *out_cnt < BOG_MAX_FIDGETS) {
                         out_order[(*out_cnt)++] = (uint8_t)id;
                     }
@@ -677,6 +679,29 @@ static bool parse_custom_array(jparse_t *p, design_draft_t *d)
     }
 }
 
+/* Lightweight top-level peek for bog_design_version == 2 so V1 path stays untouched */
+static bool json_is_v2_version(const char *json, size_t len)
+{
+    jparse_t p = { .s = json, .len = len, .pos = 0, .depth = 0, .err = {0} };
+    if (jpeek(&p) != '{') return false;
+    p.pos++;
+    if (jpeek(&p) == '}') return false;
+    while (1) {
+        char key[36] = {0};
+        if (!jparse_string(&p, key, sizeof(key))) return false;
+        if (jpeek(&p) != ':') return false;
+        p.pos++;
+        if (strcmp(key, "bog_design_version") == 0) {
+            long ver = 0;
+            return jparse_int(&p, &ver) && ver == 2;
+        }
+        if (!jskip_value(&p)) return false;
+        int nc = jpeek(&p);
+        if (nc == ',') { p.pos++; continue; }
+        return false;
+    }
+}
+
 bool design_io_import_json(const char *json, size_t len,
                            char *err_msg, size_t err_sz,
                            int *out_custom_count, int *out_enabled_count)
@@ -685,6 +710,11 @@ bool design_io_import_json(const char *json, size_t len,
     if (!json || len == 0 || len > BOG_DESIGN_MAX_BYTES) {
         if (err_msg && err_sz > 0) strlcpy(err_msg, "Design file empty or exceeds 256 KB limit", err_sz);
         return false;
+    }
+
+    /* Additive V2 dispatch (V1 designs fall straight through to unmodified V1 parser) */
+    if (json_is_v2_version(json, len)) {
+        return design_v2_import_json(json, len, err_msg, err_sz, out_custom_count, out_enabled_count);
     }
 
     jparse_t p = { .s = json, .len = len, .pos = 0, .depth = 0, .err = {0} };
@@ -781,8 +811,9 @@ bool design_io_import_json(const char *json, size_t len,
     if (out_custom_count) *out_custom_count = storage_custom_count();
     if (out_enabled_count) {
         int en = 0;
-        for (int i = 0; i < BOG_MAX_FIDGETS; i++) {
-            if (applied->fidget_enabled_mask & (1ULL << i)) en++;
+        for (int i = 0; i < applied->fidget_order_count && i < BOG_MAX_FIDGETS; i++) {
+            uint8_t id = applied->fidget_order[i];
+            if (id < BOG_MAX_FIDGETS && (applied->fidget_enabled_mask & (1ULL << id))) en++;
         }
         *out_enabled_count = en;
     }

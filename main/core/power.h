@@ -33,6 +33,7 @@ typedef struct {
 
 void power_init(void);
 void power_tick(float dt, bool any_activity, bool face_down);
+void power_poll_pok(float dt);
 bool power_consume_pok_short_press(void);
 const bog_power_status_t *power_get_status(void);
 void power_wake_now(void);

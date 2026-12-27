@@ -54,6 +54,13 @@ void face_show_glyph(face_glyph_t glyph, float duration_s, int param);
 void face_tick(float dt, const bog_input_t *in, bool allow_touch_reactions);
 void face_render(gfx_ctx_t *g);
 
+/* Additive V2 hooks: name lookup, look-target steering, and transparent scaled overlay render */
+bool face_expr_from_name(const char *name, face_expr_t *out_expr);
+const char *face_expr_name(face_expr_t expr);
+void face_set_look_target(float nx, float ny);
+void face_render_scaled(gfx_ctx_t *g, float cx, float cy, float scale,
+                        bool use_tint, uint32_t tint_hex, bool allow_zzz_only);
+
 #ifdef __cplusplus
 }
 #endif

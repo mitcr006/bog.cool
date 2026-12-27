@@ -17,15 +17,18 @@ typedef enum {
     APP_MODE_AUTH,
     APP_MODE_FIND,
     APP_MODE_GRID,
-    APP_MODE_TUTORIAL
+    APP_MODE_TUTORIAL,
+    APP_MODE_EGG
 } app_mode_t;
 
 void nav_init(void);
 void nav_tick(float dt, const bog_input_t *in);
 void nav_render(gfx_ctx_t *g);
 app_mode_t nav_get_mode(void);
+int nav_get_current_id(void);
 
 void nav_request_reload(void);
+void nav_request_home(void);
 void nav_request_launch(int canonical_id);
 void nav_request_wifi_screen(bool force_setup_view);
 void nav_request_ota_screen(void);

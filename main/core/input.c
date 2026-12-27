@@ -282,6 +282,7 @@ void input_poll(float dt, bog_input_t *out)
         }
 
         if (s_boot_stable) {
+            out->boot_held = true;
             out->any_activity = true;
             if (!s_boot_suppressed && !s_boot_long_fired &&
                 (now_ms - s_boot_press_ms) >= BOOT_LONG_HOLD_MS) {
@@ -315,7 +316,8 @@ void input_poll(float dt, bog_input_t *out)
         }
     }
 
-    /* 4. AXP2101 power key */
+    /* 4. AXP2101 power key (poll IRQ right before consuming so zero 1-frame lag) */
+    power_poll_pok(dt);
     if (power_consume_pok_short_press()) {
         out->power_key_press = true;
         out->any_activity = true;

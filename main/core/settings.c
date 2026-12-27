@@ -33,6 +33,7 @@ static struct {
     bool muted;
     uint8_t sleep_mode;
     bool haptics_en;
+    bool boot_sound;
 
     drag_target_t dragging;
     int last_vol_tick;
@@ -61,6 +62,7 @@ void settings_enter(void)
     s.muted      = cfg->muted;
     s.sleep_mode = cfg->sleep_mode;
     s.haptics_en = cfg->haptics_enabled;
+    s.boot_sound = cfg->boot_sound_enabled;
     s.dragging   = DRAG_NONE;
     s.last_vol_tick    = s.volume / 8;
     s.last_bright_tick = s.brightness / 8;
@@ -145,9 +147,11 @@ bool settings_tick(float dt, const bog_input_t *in)
             haptics_play(HAPTIC_CLICK);
             return true;
         }
-        /* Accent swatches (6 standard + 7th Gold once unlocked) */
+        /* Accent swatches (6 standard + 7th Gold once unlocked or hatched Gold) */
         if (fabsf(in->touch_y - SWATCH_Y) < 28.0f) {
-            int n_sw = storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT) ? BOG_ACCENT_COUNT : BOG_BASE_ACCENT_COUNT;
+            bool has_gold = storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT) ||
+                            (storage_get()->personality == BOG_PERS_GOLD);
+            int n_sw = has_gold ? BOG_ACCENT_COUNT : BOG_BASE_ACCENT_COUNT;
             float step = (n_sw == 7) ? 51.0f : 58.0f;
             float x0   = GFX_CX - (float)(n_sw - 1) * step * 0.5f;
             for (int i = 0; i < n_sw; i++) {
@@ -162,19 +166,25 @@ bool settings_tick(float dt, const bog_input_t *in)
                 }
             }
         }
-        /* Toggle row 1: SFX + HAPTICS */
+        /* Toggle row 1: SFX + HAPTICS + BOOT SOUND */
         else if (fabsf(in->touch_y - TOGGLE_R1_Y) < 21.0f) {
-            if (in->touch_x >= 76.0f && in->touch_x <= 226.0f) {
+            if (in->touch_x >= 58.0f && in->touch_x <= 168.0f) {
                 s.muted = !s.muted;
                 s.jolt_y = 2.0f;
                 apply_live(true);
                 if (!s.muted) audio_play_sfx(SFX_POP, 1.15f, 0.80f);
                 haptics_play(HAPTIC_CLICK);
-            } else if (in->touch_x >= 240.0f && in->touch_x <= 390.0f) {
+            } else if (in->touch_x >= 178.0f && in->touch_x <= 288.0f) {
                 s.haptics_en = !s.haptics_en;
                 s.jolt_y = 2.0f;
                 haptics_set_enabled(s.haptics_en, s.haptics_en);
                 audio_play_sfx(SFX_CLICK, s.haptics_en ? 1.18f : 0.85f, 0.75f);
+            } else if (in->touch_x >= 298.0f && in->touch_x <= 408.0f) {
+                s.boot_sound = !s.boot_sound;
+                s.jolt_y = 2.0f;
+                storage_set_boot_sound(s.boot_sound);
+                audio_play_sfx(SFX_CLICK, s.boot_sound ? 1.22f : 0.82f, 0.75f);
+                haptics_play(HAPTIC_CLICK);
             }
         }
         /* Toggle row 2: SLEEP + WIFI */
@@ -262,10 +272,11 @@ void settings_render(gfx_ctx_t *g)
         gfx_draw_text(g, GFX_CX - w1 / 2, 76, hdr1, 2, gfx_hex(0xFFD166));
         gfx_draw_text(g, GFX_CX - w2 / 2, 98, hdr2, 2, gfx_hex(0x00F5D4));
     } else if (wifi_is_connected()) {
-        char ip[20];
+        char ip[20], fqdn[32];
         wifi_get_ip_str(ip, sizeof(ip));
-        snprintf(hdr1, sizeof(hdr1), "%d%%  bog.local", pwr->battery_pct);
-        snprintf(hdr2, sizeof(hdr2), "%s", wifi_is_ap_mode() ? "AP+bog.local" : ip);
+        wifi_get_fqdn(fqdn, sizeof(fqdn));
+        snprintf(hdr1, sizeof(hdr1), "%d%% %s", pwr->battery_pct, fqdn);
+        snprintf(hdr2, sizeof(hdr2), "%s", wifi_is_ap_mode() ? "AP+STUDIO" : ip);
         int w1 = (int)strlen(hdr1) * 12;
         int w2 = (int)strlen(hdr2) * 12;
         gfx_draw_text(g, GFX_CX - w1 / 2, 76, hdr1, 2, gfx_hex(0x4ADE80));
@@ -285,9 +296,11 @@ void settings_render(gfx_ctx_t *g)
     draw_slider(g, BRIGHT_Y, b_norm, "BRIGHT", s.brightness, accent);
     draw_slider(g, VOL_Y,    v_norm, "VOLUME", s.muted ? 0 : s.volume, s.muted ? gfx_hex(0x475569) : accent);
 
-    /* Accent colour swatches (6 standard + 7th Gold when unlocked) */
+    /* Accent colour swatches (6 standard + 7th Gold when unlocked or hatched Gold) */
     {
-        int n_sw = storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT) ? BOG_ACCENT_COUNT : BOG_BASE_ACCENT_COUNT;
+        bool has_gold = storage_has_unlock(BOG_UNLOCK_GOLD_ACCENT) ||
+                        (storage_get()->personality == BOG_PERS_GOLD);
+        int n_sw = has_gold ? BOG_ACCENT_COUNT : BOG_BASE_ACCENT_COUNT;
         float step = (n_sw == 7) ? 51.0f : 58.0f;
         float x0   = GFX_CX - (float)(n_sw - 1) * step * 0.5f;
         float r_base = (n_sw == 7) ? 16.0f : 18.0f;
@@ -304,19 +317,25 @@ void settings_render(gfx_ctx_t *g)
         }
     }
 
-    /* Quick toggle row 1: SFX + Haptics */
+    /* Quick toggle row 1: SFX + Haptics + Boot sound */
     gfx_color_t mute_bg = s.muted ? gfx_hex(0x2A1624) : gfx_hex(0x162234);
-    gfx_fill_rrect(g, 76, TOGGLE_R1_Y - 19, 150, 38, 19, mute_bg);
-    if (!s.muted) gfx_fill_rrect_a(g, 76, TOGGLE_R1_Y - 19, 150, 38, 19, accent, 45);
+    gfx_fill_rrect(g, 58, TOGGLE_R1_Y - 19, 110, 38, 19, mute_bg);
+    if (!s.muted) gfx_fill_rrect_a(g, 58, TOGGLE_R1_Y - 19, 110, 38, 19, accent, 45);
     const char *m_lbl = s.muted ? "MUTED" : "SFX ON";
-    gfx_draw_text(g, 151 - (int)strlen(m_lbl) * 6, (int)TOGGLE_R1_Y - 7, m_lbl, 2,
+    gfx_draw_text(g, 113 - (int)strlen(m_lbl) * 6, (int)TOGGLE_R1_Y - 7, m_lbl, 2,
                   s.muted ? gfx_hex(0xFF5C8A) : gfx_hex(0xF8FAFC));
 
-    gfx_fill_rrect(g, 240, TOGGLE_R1_Y - 19, 150, 38, 19, gfx_hex(0x162234));
-    if (s.haptics_en) gfx_fill_rrect_a(g, 240, TOGGLE_R1_Y - 19, 150, 38, 19, accent, 55);
+    gfx_fill_rrect(g, 178, TOGGLE_R1_Y - 19, 110, 38, 19, gfx_hex(0x162234));
+    if (s.haptics_en) gfx_fill_rrect_a(g, 178, TOGGLE_R1_Y - 19, 110, 38, 19, accent, 55);
     const char *h_lbl = s.haptics_en ? "HAP ON" : "HAP OFF";
-    gfx_draw_text(g, 315 - (int)strlen(h_lbl) * 6, (int)TOGGLE_R1_Y - 7, h_lbl, 2,
+    gfx_draw_text(g, 233 - (int)strlen(h_lbl) * 6, (int)TOGGLE_R1_Y - 7, h_lbl, 2,
                   s.haptics_en ? gfx_hex(0xF8FAFC) : gfx_hex(0x94A3B8));
+
+    gfx_fill_rrect(g, 298, TOGGLE_R1_Y - 19, 110, 38, 19, gfx_hex(0x162234));
+    if (s.boot_sound) gfx_fill_rrect_a(g, 298, TOGGLE_R1_Y - 19, 110, 38, 19, accent, 55);
+    const char *b_lbl = s.boot_sound ? "BOOT ON" : "BOOT OFF";
+    gfx_draw_text(g, 353 - (int)strlen(b_lbl) * 6, (int)TOGGLE_R1_Y - 7, b_lbl, 2,
+                  s.boot_sound ? gfx_hex(0xF8FAFC) : gfx_hex(0x94A3B8));
 
     /* Quick toggle row 2: Sleep + Wi-Fi Setup */
     const char *slp_lbl = (s.sleep_mode == 0) ? "SLP 90" : (s.sleep_mode == 1 ? "SLP 3M" : "SLP NO");

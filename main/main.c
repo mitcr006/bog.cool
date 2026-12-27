@@ -19,8 +19,10 @@
 #include "core/storage.h"
 #include "core/auth.h"
 #include "core/nav.h"
+#include "core/egg.h"
 #include "face/face_engine.h"
 #include "audio/audio_engine.h"
+#include "voice/voice_engine.h"
 #include "web/wifi_prov.h"
 #include "web/ota_mgr.h"
 #include "core/usb_cap.h"
@@ -39,6 +41,14 @@ static uint16_t *volatile s_cap_dst    = NULL;
 static volatile int s_cap_dst_sz       = GFX_W;
 static volatile int s_front_idx = 0;
 static volatile int s_pending_brightness = -1;
+static volatile float s_last_fps = 0.0f;
+static volatile float s_last_render_ms = 0.0f;
+
+void bog_get_perf_stats(float *out_fps, float *out_render_ms)
+{
+    if (out_fps) *out_fps = s_last_fps;
+    if (out_render_ms) *out_render_ms = s_last_render_ms;
+}
 
 static int      s_mask_sz = 0;
 static uint16_t s_mask_x0[GFX_H];
@@ -248,11 +258,15 @@ static void bog_render_task(void *arg)
         xSemaphoreGive(s_blit_ready);
 
         fps_frames++;
-        if (now - fps_t0 >= 5000000) {
+        s_last_render_ms = (float)r_us * 0.001f;
+        if (now - fps_t0 >= 2000000) {
             float fps = (float)fps_frames / ((float)(now - fps_t0) * 1e-6f);
-            ESP_LOGI(TAG, "Bog running: %.1f FPS (render=%.1f ms, TE=%lu) | mode=%d | batt=%d%% | wifi=%d",
+            s_last_fps = fps;
+            ESP_LOGI(TAG, "Bog running: %.1f FPS (render=%.1f ms, TE=%lu) | mode=%d | id=%d | dram=%u | psram=%u",
                      fps, (float)r_us * 0.001f, (unsigned long)display_hw_get_te_count(),
-                     (int)nav_get_mode(), pwr->battery_pct, wifi_is_connected() ? 1 : 0);
+                     (int)nav_get_mode(), nav_get_current_id(),
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
             fps_frames = 0;
             fps_t0 = now;
         }
@@ -305,7 +319,7 @@ static void render_boot_logo(uint16_t *fb)
             snprintf(ver_str, sizeof(ver_str), "V%.31s", app->version);
         }
     } else {
-        snprintf(ver_str, sizeof(ver_str), "V1.0.0");
+        snprintf(ver_str, sizeof(ver_str), "V1.2.0");
     }
     gfx_ctx_t g = { .fb = fb, .offset_x = 0, .offset_y = 0 };
     int scale = 2;
@@ -388,15 +402,26 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS((uint32_t)((hold_us - elapsed_us) / 1000LL)));
     }
 
-    /* Smooth fade out -> swap to happy Bog face -> fade in with ready chime */
+    /* Smooth fade out -> swap to Egg (first boot) or happy Bog face -> fade in */
     ramp_brightness(target_bright, 0, 14, 20);
-    face_set_expr(FACE_HAPPY, 1.4f);
     gfx_ctx_t init_g = { .fb = s_fb[0], .offset_x = 0, .offset_y = 0 };
-    face_render(&init_g);
-    display_hw_blit_full(s_fb[0]);
-    audio_play_sfx(SFX_READY, 1.0f, 0.70f);
-    ramp_brightness(0, target_bright, 12, 18);
-    ESP_LOGI(TAG, "Face visible in %lld ms", (esp_timer_get_time() - boot_t0) / 1000);
+    if (!storage_get()->hatched) {
+        egg_render(&init_g);
+        display_hw_blit_full(s_fb[0]);
+        ramp_brightness(0, target_bright, 12, 18);
+        ESP_LOGI(TAG, "Egg screen visible in %lld ms", (esp_timer_get_time() - boot_t0) / 1000);
+    } else {
+        face_set_expr(FACE_HAPPY, 1.4f);
+        face_render(&init_g);
+        display_hw_blit_full(s_fb[0]);
+        if (storage_get()->boot_sound_enabled) {
+            audio_play_personality_chime(storage_get()->personality, false);
+        }
+        ramp_brightness(0, target_bright, 12, 18);
+        ESP_LOGI(TAG, "Face visible in %lld ms (personality=%u)",
+                 (esp_timer_get_time() - boot_t0) / 1000,
+                 (unsigned)storage_get()->personality);
+    }
 
     s_blit_ready  = xSemaphoreCreateBinary();
     s_blit_done   = xSemaphoreCreateBinary();
@@ -405,6 +430,13 @@ void app_main(void)
     s_cap_done    = xSemaphoreCreateBinary();
     xSemaphoreGive(s_blit_done);
 
-    xTaskCreatePinnedToCore(bog_present_task, "bog_present", 4096, NULL, 5, NULL, 0);
-    xTaskCreatePinnedToCore(bog_render_task,  "bog_render",  8192, NULL, 5, NULL, 1);
+    BaseType_t ok_p = xTaskCreatePinnedToCore(bog_present_task, "bog_present", 4096, NULL, 5, NULL, 0);
+    BaseType_t ok_r = xTaskCreatePinnedToCore(bog_render_task,  "bog_render",  8192, NULL, 5, NULL, 1);
+    ESP_LOGI(TAG, "UI tasks started (present=%d render=%d, int=%u KB, psram=%u KB)",
+             (int)ok_p, (int)ok_r,
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+
+    /* Load on-device voice model in PSRAM after UI, Wi-Fi, and BLE have reserved internal SRAM */
+    voice_init();
 }

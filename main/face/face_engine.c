@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846f
@@ -26,9 +27,13 @@ static inline void spring_init(spring_t *s, float v)
 static inline void spring_step(spring_t *s, float dt, float omega, float zeta)
 {
     if (dt > 0.05f) dt = 0.05f;
-    float f = omega * omega * (s->target - s->val) - 2.0f * zeta * omega * s->vel;
-    s->vel += f * dt;
-    s->val += s->vel * dt;
+    while (dt > 0.0f) {
+        float h = (dt > 0.008f) ? 0.008f : dt;
+        float f = omega * omega * (s->target - s->val) - 2.0f * zeta * omega * s->vel;
+        s->vel += f * h;
+        s->val += s->vel * h;
+        dt -= h;
+    }
 }
 
 typedef enum {
@@ -729,12 +734,20 @@ void face_render(gfx_ctx_t *g)
              s_face.pupil_x.val, s_face.pupil_y.val, s_face.pupil_scale.val,
              s_face.brow_y_r.val, s_face.brow_ang_r.val, true, accent);
 
-    /* Rosy cheek blushes on happy / love / proud / content */
-    if (s_face.expr == FACE_HAPPY || s_face.expr == FACE_VERY_HAPPY ||
-        s_face.expr == FACE_LOVE_HEARTS || s_face.expr == FACE_PROUD ||
-        s_face.expr == FACE_CONTENT) {
-        gfx_fill_circle_a(g, GFX_CX - 120.0f + hx, 272.0f + hy, 22.0f, gfx_hex(0xFF5C8A), 60);
-        gfx_fill_circle_a(g, GFX_CX + 120.0f + hx, 272.0f + hy, 22.0f, gfx_hex(0xFF5C8A), 60);
+    /* Cheek accent blushes — subtly tinted by Bog's hatched personality */
+    if (s_face.expr == FACE_LOVE_HEARTS) {
+        gfx_fill_circle_a(g, GFX_CX - 120.0f + hx, 272.0f + hy, 22.0f, gfx_hex(0xFF5C8A), 68);
+        gfx_fill_circle_a(g, GFX_CX + 120.0f + hx, 272.0f + hy, 22.0f, gfx_hex(0xFF5C8A), 68);
+    } else if (s_face.expr == FACE_HAPPY || s_face.expr == FACE_VERY_HAPPY ||
+               s_face.expr == FACE_PROUD || s_face.expr == FACE_CONTENT) {
+        gfx_color_t cheek = storage_get()->hatched ? gfx_hex(storage_get_personality_accent_hex())
+                                                   : gfx_hex(0xFF5C8A);
+        gfx_fill_circle_a(g, GFX_CX - 120.0f + hx, 272.0f + hy, 22.0f, cheek, 68);
+        gfx_fill_circle_a(g, GFX_CX + 120.0f + hx, 272.0f + hy, 22.0f, cheek, 68);
+    } else if (s_face.expr == FACE_NEUTRAL && storage_get()->hatched) {
+        gfx_color_t cheek = gfx_hex(storage_get_personality_accent_hex());
+        gfx_fill_circle_a(g, GFX_CX - 120.0f + hx, 272.0f + hy, 18.0f, cheek, 34);
+        gfx_fill_circle_a(g, GFX_CX + 120.0f + hx, 272.0f + hy, 18.0f, cheek, 34);
     }
 
     /* Mouth */
@@ -766,5 +779,246 @@ void face_render(gfx_ctx_t *g)
         int bw = tw + 30;
         gfx_fill_rrect_a(g, GFX_CX - bw * 0.5f, 382.0f, (float)bw, 32.0f, 16.0f, gfx_hex(0x0D1726), 235);
         gfx_draw_text(g, GFX_CX - tw / 2, 391, msg, 2, accent);
+    }
+}
+
+/* ---------- Additive V2 Face Overlay & Lookup Hooks (V1 face_render untouched) ---------- */
+
+static const char *const s_expr_names[FACE_EXPR_COUNT] = {
+    [FACE_NEUTRAL]     = "neutral",
+    [FACE_HAPPY]       = "happy",
+    [FACE_VERY_HAPPY]  = "very_happy",
+    [FACE_SURPRISED]   = "surprised",
+    [FACE_ANGRY]       = "angry",
+    [FACE_ANNOYED]     = "annoyed",
+    [FACE_SLEEPY]      = "sleepy",
+    [FACE_DIZZY]       = "dizzy",
+    [FACE_STAR_EYES]   = "star_eyes",
+    [FACE_LOVE_HEARTS] = "love_hearts",
+    [FACE_THINKING]    = "thinking",
+    [FACE_CONFUSED]    = "confused",
+    [FACE_PROUD]       = "proud",
+    [FACE_CONTENT]     = "content",
+};
+
+bool face_expr_from_name(const char *name, face_expr_t *out_expr)
+{
+    if (!name || name[0] == '\0') return false;
+    for (int i = 0; i < FACE_EXPR_COUNT; i++) {
+        if (s_expr_names[i] && strcasecmp(name, s_expr_names[i]) == 0) {
+            if (out_expr) *out_expr = (face_expr_t)i;
+            return true;
+        }
+    }
+    return false;
+}
+
+const char *face_expr_name(face_expr_t expr)
+{
+    if (expr < 0 || expr >= FACE_EXPR_COUNT || !s_expr_names[expr]) return "neutral";
+    return s_expr_names[expr];
+}
+
+void face_set_look_target(float nx, float ny)
+{
+    if (nx < -1.0f) nx = -1.0f;
+    if (nx >  1.0f) nx =  1.0f;
+    if (ny < -1.0f) ny = -1.0f;
+    if (ny >  1.0f) ny =  1.0f;
+    s_face.look_tx = nx * 16.0f;
+    s_face.look_ty = ny * 12.0f;
+    s_face.saccade_timer = 0.8f;
+}
+
+static void draw_eye_scaled(gfx_ctx_t *g, float cx, float cy, float open, float scale,
+                            float px_off, float py_off, float pscale,
+                            float brow_y, float brow_ang, bool is_right,
+                            gfx_color_t accent, float s)
+{
+    if (s_face.expr == FACE_CONTENT && open < 0.28f) {
+        float hw = 42.0f * scale * s_face.squash_x.val * s;
+        float arch = 22.0f * scale * s_face.squash_y.val * s;
+        float x0 = cx - hw, y0 = cy + 6.0f * s;
+        float x1 = cx,      y1 = cy - arch;
+        float x2 = cx + hw, y2 = cy + 6.0f * s;
+        float px = x0, py = y0;
+        for (int i = 1; i <= 10; i++) {
+            float t = (float)i / 10.0f, u = 1.0f - t;
+            float nx = u * u * x0 + 2.0f * u * t * x1 + t * t * x2;
+            float ny = u * u * y0 + 2.0f * u * t * y1 + t * t * y2;
+            gfx_capsule(g, px, py, nx, ny, 9.5f * s, accent, 55);
+            gfx_capsule(g, px, py, nx, ny, 5.8f * s, gfx_hex(0xF6FAFF), 255);
+            px = nx; py = ny;
+        }
+        float by = cy + brow_y * scale * s;
+        float ang = is_right ? -brow_ang : brow_ang;
+        float half_w = 32.0f * scale * s;
+        float dx = cosf(ang) * half_w, dy = sinf(ang) * half_w;
+        gfx_capsule(g, cx - dx, by - dy, cx + dx, by + dy, 4.8f * s, accent, 210);
+        return;
+    }
+
+    float blink_mul = 1.0f;
+    if (s_face.blink_active && s_face.blink_phase >= 0.0f) {
+        float b = (s_face.blink_phase < 0.5f)
+                  ? (1.0f - s_face.blink_phase * 2.0f)
+                  : ((s_face.blink_phase - 0.5f) * 2.0f);
+        blink_mul = b * b;
+    }
+    float eff_open = open * blink_mul;
+    if (eff_open < 0.05f) eff_open = 0.05f;
+
+    float ew = 96.0f * scale * s_face.squash_x.val * s;
+    float eh = 114.0f * scale * s_face.squash_y.val * eff_open * s;
+    if (eh < 5.0f * s) eh = 5.0f * s;
+
+    float pad = 4.0f * s;
+    gfx_fill_rrect_a(g, cx - ew * 0.5f - pad, cy - eh * 0.5f - pad, ew + pad * 2.0f, eh + pad * 2.0f,
+                     (ew < eh ? ew : eh) * 0.48f, accent, 42);
+
+    float rad = (ew < eh ? ew : eh) * 0.46f;
+    gfx_fill_rrect(g, cx - ew * 0.5f, cy - eh * 0.5f, ew, eh, rad, gfx_hex(0xF6FAFF));
+
+    if (eff_open > 0.22f) {
+        float pcx = cx + px_off * s;
+        float pcy = cy + py_off * eff_open * s;
+        if (s_face.expr == FACE_STAR_EYES) {
+            float sr = 30.0f * pscale * s * (eff_open < 1.0f ? eff_open : 1.0f);
+            gfx_draw_star(g, pcx, pcy, sr, sr * 0.45f, s_face.time_s * 1.8f, gfx_hex(0xFFB703));
+            gfx_draw_star(g, pcx, pcy, sr * 0.55f, sr * 0.25f, s_face.time_s * 1.8f, gfx_hex(0xFFF3B0));
+        } else if (s_face.expr == FACE_LOVE_HEARTS) {
+            float pulse = 1.0f + 0.08f * sinf(s_face.time_s * 7.0f);
+            gfx_draw_heart(g, pcx, pcy + 2.0f * s, 52.0f * pscale * pulse * s * (eff_open < 1.0f ? eff_open : 1.0f), gfx_hex(0xFF477E));
+        } else if (s_face.expr == FACE_DIZZY) {
+            float dir = is_right ? -1.0f : 1.0f;
+            gfx_draw_spiral(g, pcx, pcy, 29.0f * pscale * s, 2.2f, dir * s_face.time_s * 7.5f, 4.8f * s, gfx_hex(0x161B2E));
+        } else {
+            float pr = 25.0f * pscale * scale * s;
+            if (pr > eh * 0.42f) pr = eh * 0.42f;
+            gfx_fill_circle(g, pcx, pcy, pr, gfx_hex(0x0B0F1A));
+            if (pr > 4.0f) {
+                gfx_ring(g, pcx, pcy, pr - 1.2f * s, 2.2f * s, accent, 95);
+                gfx_fill_circle(g, pcx - pr * 0.34f, pcy - pr * 0.34f, pr * 0.28f, gfx_hex(0xFFFFFF));
+            }
+        }
+    }
+
+    float by = cy + brow_y * scale * s;
+    float ang = is_right ? -brow_ang : brow_ang;
+    float half_w = 34.0f * scale * s;
+    float dx = cosf(ang) * half_w, dy = sinf(ang) * half_w;
+    gfx_capsule(g, cx - dx, by - dy, cx + dx, by + dy, 5.0f * s, accent, 230);
+}
+
+static void draw_mouth_scaled(gfx_ctx_t *g, float cx, float cy, gfx_color_t accent, float s)
+{
+    float w = 52.0f * s_face.mouth_width.val * s_face.squash_x.val * s;
+    float open = s_face.mouth_open.val;
+    float curve = s_face.mouth_curve.val;
+    float skew = s_face.mouth_skew.val;
+
+    if (open > 0.14f) {
+        bool is_o = (s_presets[s_face.expr].mouth_style == MOUTH_SMALL_O);
+        if (is_o || curve < 0.2f) {
+            float rx = w * (0.45f + open * 0.35f);
+            float ry = (10.0f + open * 36.0f * s_face.squash_y.val) * s;
+            if (rx < 7.0f * s) rx = 7.0f * s;
+            gfx_fill_ellipse(g, cx, cy, rx + 3.5f * s, ry + 3.5f * s, accent);
+            gfx_fill_ellipse(g, cx, cy, rx, ry, gfx_hex(0x140D1E));
+            if (ry > 10.0f * s) {
+                gfx_fill_ellipse(g, cx, cy + ry * 0.45f, rx * 0.65f, ry * 0.36f, gfx_hex(0xFF6B8B));
+            }
+        } else {
+            float rx = w * 0.92f;
+            float ry = (15.0f + open * 32.0f * s_face.squash_y.val) * s;
+            float top_y = cy - ry * 0.32f;
+            int y0 = (int)floorf(top_y);
+            int y1 = (int)ceilf(cy + ry * 0.72f);
+            for (int py = y0; py <= y1; py++) {
+                float t = ((float)py - top_y) / (ry * 1.04f);
+                if (t < 0.0f || t > 1.0f) continue;
+                float span = rx * sqrtf(1.0f - t * t);
+                gfx_hline(g, (int)(cx - span), (int)(cx + span), py, gfx_hex(0xF6FAFF));
+                if (t > 0.24f && t < 0.88f) {
+                    float ispan = span - 3.5f * s;
+                    if (ispan > 1.5f) {
+                        gfx_color_t c = (t > 0.62f) ? gfx_hex(0xFF6B8B) : gfx_hex(0x161B2E);
+                        gfx_hline(g, (int)(cx - ispan), (int)(cx + ispan), py, c);
+                    }
+                }
+            }
+            gfx_capsule(g, cx - rx, top_y, cx + rx, top_y, 3.8f * s, gfx_hex(0xF6FAFF), 255);
+        }
+    } else {
+        float x0 = cx - w;
+        float y0 = cy - (curve * 14.0f + skew * 10.0f) * s;
+        float x2 = cx + w;
+        float y2 = cy - (curve * 14.0f - skew * 10.0f) * s;
+        float x1 = cx + skew * 14.0f * s;
+        float y1 = cy + curve * 28.0f * s;
+        const int segs = 10;
+        float px = x0, py = y0;
+        for (int i = 1; i <= segs; i++) {
+            float t = (float)i / (float)segs;
+            float u = 1.0f - t;
+            float nx = u * u * x0 + 2.0f * u * t * x1 + t * t * x2;
+            float ny = u * u * y0 + 2.0f * u * t * y1 + t * t * y2;
+            gfx_capsule(g, px, py, nx, ny, 5.2f * s, gfx_hex(0xF6FAFF), 255);
+            px = nx; py = ny;
+        }
+    }
+}
+
+void face_render_scaled(gfx_ctx_t *g, float cx, float cy, float scale,
+                        bool use_tint, uint32_t tint_hex, bool allow_zzz_only)
+{
+    if (scale < 0.30f) scale = 0.30f;
+    if (scale > 1.00f) scale = 1.00f;
+
+    gfx_color_t accent = gfx_hex(use_tint ? tint_hex : expr_accent_hex(s_face.expr));
+    float breath = 1.0f + 0.018f * sinf(s_face.time_s * 2.1f);
+    float hx = s_face.head_x.val * scale * 0.65f;
+    float hy = (s_face.head_y.val + sinf(s_face.time_s * 2.1f) * 3.0f) * scale * 0.65f;
+
+    float eye_sep = 78.0f * s_face.squash_x.val * breath * scale;
+    float eye_y   = cy - 35.0f * scale + hy;
+
+    draw_eye_scaled(g, cx - eye_sep + hx, eye_y,
+                    s_face.eye_open_l.val, s_face.eye_scale.val * breath,
+                    s_face.pupil_x.val, s_face.pupil_y.val, s_face.pupil_scale.val,
+                    s_face.brow_y_l.val, s_face.brow_ang_l.val, false, accent, scale);
+
+    draw_eye_scaled(g, cx + eye_sep + hx, eye_y,
+                    s_face.eye_open_r.val, s_face.eye_scale.val * breath,
+                    s_face.pupil_x.val, s_face.pupil_y.val, s_face.pupil_scale.val,
+                    s_face.brow_y_r.val, s_face.brow_ang_r.val, true, accent, scale);
+
+    if (s_face.expr == FACE_HAPPY || s_face.expr == FACE_VERY_HAPPY ||
+        s_face.expr == FACE_LOVE_HEARTS || s_face.expr == FACE_PROUD ||
+        s_face.expr == FACE_CONTENT) {
+        gfx_fill_circle_a(g, cx - 118.0f * scale + hx, cy + 32.0f * scale + hy, 20.0f * scale, gfx_hex(0xFF5C8A), 55);
+        gfx_fill_circle_a(g, cx + 118.0f * scale + hx, cy + 32.0f * scale + hy, 20.0f * scale, gfx_hex(0xFF5C8A), 55);
+    }
+
+    draw_mouth_scaled(g, cx + hx, cy + 72.0f * scale + hy, accent, scale);
+
+    for (int i = 0; i < MAX_SPARKLES; i++) {
+        sparkle_t *sp = &s_face.sparkles[i];
+        if (sp->life > 0.0f) {
+            float a = sp->life / sp->max_life;
+            float sx = cx + (sp->x - GFX_CX) * scale;
+            float sy = cy + (sp->y - GFX_CY) * scale;
+            gfx_fill_circle_a(g, sx, sy, sp->r * a * scale, sp->color, (uint8_t)(a * 235.0f));
+        }
+    }
+
+    if (s_face.glyph == FACE_GLYPH_ZZZ) {
+        float bob = sinf(s_face.time_s * 3.2f) * 4.5f * scale;
+        int ts = (scale >= 0.65f) ? 2 : 1;
+        gfx_draw_text(g, (int)(cx + 90.0f * scale + hx), (int)(cy - 64.0f * scale + hy + bob), "Z", ts + 1, gfx_hex(0x818CF8));
+        gfx_draw_text(g, (int)(cx + 112.0f * scale + hx), (int)(cy - 82.0f * scale + hy - bob * 0.8f), "Z", ts, gfx_hex(0xA5B4FC));
+        gfx_draw_text(g, (int)(cx + 128.0f * scale + hx), (int)(cy - 94.0f * scale + hy + bob * 0.6f), "Z", ts, gfx_hex(0xC7D2FE));
+    } else if (!allow_zzz_only && s_face.glyph == FACE_GLYPH_LOW_BATTERY) {
+        gfx_draw_battery_low(g, cx, cy + 120.0f * scale, s_face.glyph_param, gfx_hex(0xFF4D6D));
     }
 }

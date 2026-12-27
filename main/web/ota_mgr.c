@@ -1,4 +1,5 @@
 #include "web/ota_mgr.h"
+#include "web/wifi_prov.h"
 #include "core/nav.h"
 #include "core/power.h"
 #include "core/storage.h"
@@ -279,8 +280,11 @@ esp_err_t ota_mgr_start_url(const char *url)
         ESP_LOGW(TAG, "Rejecting non-HTTPS OTA URL on Secure Boot unit");
         return ESP_ERR_INVALID_ARG;
     }
+    char fqdn[32];
+    wifi_get_fqdn(fqdn, sizeof(fqdn));
     if (strstr(url, "/api/ota") != NULL ||
         strstr(url, "bog.local") != NULL ||
+        strstr(url, fqdn) != NULL ||
         strstr(url, "bog.fidget") != NULL) {
         return ESP_ERR_INVALID_ARG;
     }

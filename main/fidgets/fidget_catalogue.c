@@ -37,98 +37,174 @@ extern const fidget_desc_t g_fidget_hourglass;
 extern const fidget_desc_t g_fidget_rain;
 extern const fidget_desc_t g_fidget_kaleidoscope;
 extern const fidget_desc_t g_fidget_fireflies;
-extern const fidget_desc_t g_fidget_simon;
+extern const fidget_desc_t g_fidget_zen_rake;
 extern const fidget_desc_t g_fidget_gold_bubbles;
+extern const fidget_desc_t g_fidget_pool;
 
 typedef struct {
+    uint8_t              id;
     const fidget_desc_t *desc;
-    const char *category;
+    const char          *category;
+    bool                 default_enabled;
+    uint32_t             unlock_flag;
+    uint32_t             unlock_taps;
 } cat_entry_t;
 
+/* Single source of truth for all built-in & unlockable fidgets.
+ * Every count, mask, layout, and lookup is derived from sizeof(s_catalogue).
+ * Adding a new built-in fidget only requires appending one row here (choosing any
+ * unused canonical ID 0..63 outside the reserved custom slots 32..39). */
 static const cat_entry_t s_catalogue[] = {
-    { &g_fidget_ball,         "Classic" },
-    { &g_fidget_spinner,      "Classic" },
-    { &g_fidget_ratchet,      "Classic" },
-    { &g_fidget_spring,       "Classic" },
-    { &g_fidget_slider,       "Classic" },
-    { &g_fidget_cradle,       "Classic" },
-    { &g_fidget_spiral,       "IMU"     },
-    { &g_fidget_zipper,       "Tactile" },
-    { &g_fidget_glass,        "Tactile" },
-    { &g_fidget_bendy,        "Tactile" },
-    { &g_fidget_ripples,      "Calm"    },
-    { &g_fidget_loader,       "Classic" },
-    { &g_fidget_lightning,    "Tactile" },
-    { &g_fidget_sand,         "IMU"     },
-    { &g_fidget_lighter,      "IMU"     },
-    { &g_fidget_flappy,       "Games"   },
-    { &g_fidget_stopwatch,    "Utility" },
-    { &g_fidget_timer,        "Utility" },
-    { &g_fidget_dice,         "Utility" },
-    { &g_fidget_coin,         "Utility" },
-    { &g_fidget_clicker,      "Utility" },
-    { &g_fidget_breathe,      "Calm"    },
-    { &g_fidget_bubbles,      "Tactile" },
-    { &g_fidget_jelly,        "Tactile" },
-    { &g_fidget_dominoes,     "Tactile" },
-    { &g_fidget_snowglobe,    "IMU"     },
-    { &g_fidget_labyrinth,    "IMU"     },
-    { &g_fidget_hourglass,    "IMU"     },
-    { &g_fidget_rain,         "Calm"    },
-    { &g_fidget_kaleidoscope, "Calm"    },
-    { &g_fidget_fireflies,    "Calm"    },
-    { &g_fidget_simon,        "Games"   },
+    {  0, &g_fidget_ball,         "Classic", true,  0,                       0 },
+    {  1, &g_fidget_spinner,      "Classic", true,  0,                       0 },
+    {  2, &g_fidget_ratchet,      "Classic", true,  0,                       0 },
+    {  3, &g_fidget_spring,       "Classic", true,  0,                       0 },
+    {  4, &g_fidget_slider,       "Classic", true,  0,                       0 },
+    {  5, &g_fidget_cradle,       "Classic", true,  0,                       0 },
+    {  6, &g_fidget_spiral,       "IMU",     true,  0,                       0 },
+    {  7, &g_fidget_zipper,       "Tactile", true,  0,                       0 },
+    {  8, &g_fidget_glass,        "Tactile", true,  0,                       0 },
+    {  9, &g_fidget_bendy,        "Tactile", true,  0,                       0 },
+    { 10, &g_fidget_ripples,      "Calm",    true,  0,                       0 },
+    { 11, &g_fidget_loader,       "Classic", true,  0,                       0 },
+    { 12, &g_fidget_lightning,    "Tactile", true,  0,                       0 },
+    { 13, &g_fidget_sand,         "IMU",     true,  0,                       0 },
+    { 14, &g_fidget_lighter,      "IMU",     true,  0,                       0 },
+    { 15, &g_fidget_flappy,       "Games",   true,  0,                       0 },
+    { 16, &g_fidget_stopwatch,    "Utility", true,  0,                       0 },
+    { 17, &g_fidget_timer,        "Utility", true,  0,                       0 },
+    { 18, &g_fidget_dice,         "Utility", true,  0,                       0 },
+    { 19, &g_fidget_coin,         "Utility", true,  0,                       0 },
+    { 20, &g_fidget_clicker,      "Utility", true,  0,                       0 },
+    { 21, &g_fidget_breathe,      "Calm",    true,  0,                       0 },
+    { 22, &g_fidget_bubbles,      "Tactile", true,  0,                       0 },
+    { 23, &g_fidget_jelly,        "Tactile", true,  0,                       0 },
+    { 24, &g_fidget_dominoes,     "Tactile", true,  0,                       0 },
+    { 25, &g_fidget_snowglobe,    "IMU",     true,  0,                       0 },
+    { 26, &g_fidget_labyrinth,    "IMU",     true,  0,                       0 },
+    { 27, &g_fidget_hourglass,    "IMU",     true,  0,                       0 },
+    { 28, &g_fidget_rain,         "Calm",    true,  0,                       0 },
+    { 29, &g_fidget_kaleidoscope, "Calm",    true,  0,                       0 },
+    { 30, &g_fidget_fireflies,    "Calm",    true,  0,                       0 },
+    { 31, &g_fidget_zen_rake,     "Calm",    true,  0,                       0 },
+    { BOG_POOL_ID,         &g_fidget_pool,         "Games",   true,  0,                       0 },
+    { BOG_GOLD_BUBBLES_ID, &g_fidget_gold_bubbles, "Tactile", false, BOG_UNLOCK_GOLD_BUBBLES, BOG_TAPS_GOLD_BUBBLES },
 };
+
+#define CATALOGUE_REG_COUNT ((int)(sizeof(s_catalogue) / sizeof(s_catalogue[0])))
+
+_Static_assert(CATALOGUE_REG_COUNT + BOG_MAX_CUSTOM <= BOG_MAX_FIDGETS,
+               "Registered + custom fidget count exceeds BOG_MAX_FIDGETS bitmask capacity");
 
 static uint8_t s_active_ids[BOG_MAX_FIDGETS];
 static int s_active_count = 0;
 static uint8_t s_cycle_ids[BOG_MAX_FIDGETS];
 static int s_cycle_count = 0;
 
-int fidget_catalogue_total_count(void)
+static const cat_entry_t *find_registered(int id)
 {
-    return BOG_MAX_FIDGETS;
-}
-
-const fidget_desc_t *fidget_catalogue_get_by_id(int id)
-{
-    if (id >= 0 && id < BOG_BUILTIN_FIDGETS) {
-        return s_catalogue[id].desc;
-    }
-    if (id >= BOG_BUILTIN_FIDGETS && id < BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM) {
-        return fidget_custom_get_desc(id - BOG_BUILTIN_FIDGETS);
-    }
-    if (id == BOG_GOLD_BUBBLES_ID) {
-        return &g_fidget_gold_bubbles;
+    if (id < 0 || id >= BOG_MAX_FIDGETS) return NULL;
+    for (int i = 0; i < CATALOGUE_REG_COUNT; i++) {
+        if ((int)s_catalogue[i].id == id) {
+            return &s_catalogue[i];
+        }
     }
     return NULL;
 }
 
+int fidget_catalogue_registered_count(void)
+{
+    return CATALOGUE_REG_COUNT;
+}
+
+int fidget_catalogue_registered_id(int reg_idx)
+{
+    if (reg_idx < 0 || reg_idx >= CATALOGUE_REG_COUNT) return -1;
+    return (int)s_catalogue[reg_idx].id;
+}
+
+int fidget_catalogue_total_count(void)
+{
+    return CATALOGUE_REG_COUNT + BOG_MAX_CUSTOM;
+}
+
+bool fidget_catalogue_is_builtin(int id)
+{
+    return find_registered(id) != NULL;
+}
+
+bool fidget_catalogue_is_valid_id(int id)
+{
+    return BOG_IS_CUSTOM_ID(id) || (find_registered(id) != NULL);
+}
+
+bool fidget_catalogue_is_unlockable(int id, uint32_t *out_flag, uint32_t *out_taps)
+{
+    const cat_entry_t *e = find_registered(id);
+    if (!e || e->unlock_flag == 0) return false;
+    if (out_flag) *out_flag = e->unlock_flag;
+    if (out_taps) *out_taps = e->unlock_taps;
+    return true;
+}
+
+bool fidget_catalogue_is_unlocked(int id)
+{
+    const cat_entry_t *e = find_registered(id);
+    if (!e) return BOG_IS_CUSTOM_ID(id);
+    if (e->unlock_flag == 0) return true;
+    return storage_has_unlock(e->unlock_flag);
+}
+
+uint64_t fidget_catalogue_default_enabled_mask(void)
+{
+    uint64_t mask = 0ULL;
+    for (int i = 0; i < CATALOGUE_REG_COUNT; i++) {
+        if (s_catalogue[i].default_enabled && s_catalogue[i].id < BOG_MAX_FIDGETS) {
+            mask |= (1ULL << s_catalogue[i].id);
+        }
+    }
+    return mask;
+}
+
+uint64_t fidget_catalogue_all_builtin_mask(void)
+{
+    uint64_t mask = 0ULL;
+    for (int i = 0; i < CATALOGUE_REG_COUNT; i++) {
+        if (s_catalogue[i].id < BOG_MAX_FIDGETS) {
+            mask |= (1ULL << s_catalogue[i].id);
+        }
+    }
+    return mask;
+}
+
+const fidget_desc_t *fidget_catalogue_get_by_id(int id)
+{
+    if (BOG_IS_CUSTOM_ID(id)) {
+        return fidget_custom_get_desc(BOG_CUSTOM_SLOT(id));
+    }
+    const cat_entry_t *e = find_registered(id);
+    return e ? e->desc : NULL;
+}
+
 const char *fidget_catalogue_category_by_id(int id)
 {
-    if (id >= 0 && id < BOG_BUILTIN_FIDGETS) {
-        return s_catalogue[id].category;
-    }
-    if (id >= BOG_BUILTIN_FIDGETS && id < BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM) {
+    if (BOG_IS_CUSTOM_ID(id)) {
         return "Custom";
     }
-    if (id == BOG_GOLD_BUBBLES_ID) {
-        return "Tactile";
-    }
-    return "";
+    const cat_entry_t *e = find_registered(id);
+    return e ? e->category : "";
 }
 
 void fidget_catalogue_rebuild_active(void)
 {
     fidget_custom_sync_descs();
     const bog_config_t *cfg = storage_get();
-    bool gold_ok = storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES);
     int cnt = 0;
-    for (int i = 0; i < BOG_MAX_FIDGETS; i++) {
+    for (int i = 0; i < cfg->fidget_order_count && i < BOG_MAX_FIDGETS; i++) {
         uint8_t id = cfg->fidget_order[i];
-        if (id == BOG_GOLD_BUBBLES_ID && !gold_ok) continue;
-        if (id < BOG_MAX_FIDGETS &&
-            (cfg->fidget_enabled_mask & (1ULL << id)) != 0 &&
+        if (id >= BOG_MAX_FIDGETS) continue;
+        if (!fidget_catalogue_is_unlocked(id)) continue;
+        if ((cfg->fidget_enabled_mask & (1ULL << id)) != 0 &&
             fidget_catalogue_get_by_id(id) != NULL) {
             s_active_ids[cnt++] = id;
         }

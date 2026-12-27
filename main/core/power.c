@@ -7,6 +7,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_sleep.h"
+#include "esp_timer.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -41,31 +42,137 @@ static i2c_master_dev_handle_t s_rtc = NULL;
 static bog_power_status_t s_st;
 static float s_idle_s = 0.0f;
 static float s_poll_t = 0.0f;
+static float s_irq_poll_t = 0.0f;
 static bool s_pok_pressed = false;
+static bool s_pok_down = false;
+static bool s_pok_long_fired = false;
+static bool s_pok_fired_for_press = false;
+static int64_t s_pok_down_us = 0;
+static int64_t s_pok_last_fire_us = 0;
 static bool s_full_notified = false;
 static bool s_low20_notified_cycle = false;
 static bool s_low5_chirped_cycle = false;
 static int  s_crit_confirm_polls = 0;
 static volatile bool s_find_active = false;
+static uint32_t s_axp_err_cnt = 0;
 
 static bool axp_read(uint8_t reg, uint8_t *val)
 {
     if (!s_axp) return false;
-    return i2c_master_transmit_receive(s_axp, &reg, 1, val, 1, 20) == ESP_OK;
+    esp_err_t err = i2c_master_transmit_receive(s_axp, &reg, 1, val, 1, 20);
+    if (err != ESP_OK) {
+        s_axp_err_cnt++;
+        ESP_LOGW(TAG, "axp_read(0x%02X) err=%s (cnt=%lu)", reg, esp_err_to_name(err), (unsigned long)s_axp_err_cnt);
+        return false;
+    }
+    return true;
 }
 
 static bool axp_write(uint8_t reg, uint8_t val)
 {
     if (!s_axp) return false;
     uint8_t buf[2] = { reg, val };
-    return i2c_master_transmit(s_axp, buf, 2, 20) == ESP_OK;
+    esp_err_t err = i2c_master_transmit(s_axp, buf, 2, 20);
+    if (err != ESP_OK) {
+        s_axp_err_cnt++;
+        ESP_LOGW(TAG, "axp_write(0x%02X=0x%02X) err=%s (cnt=%lu)", reg, val, esp_err_to_name(err), (unsigned long)s_axp_err_cnt);
+        return false;
+    }
+    return true;
+}
+
+/* AXP2101 IRQ_STAT1 (0x49) / IRQ_EN1 (0x41) Power Key bits:
+ *   bit 0 (0x01): PKEY_POS_IRQ   - rising edge (button released)
+ *   bit 1 (0x02): PKEY_NEG_IRQ   - falling edge (button pressed down)
+ *   bit 2 (0x04): PKEY_LONG_IRQ  - held >= IRQLEVEL (1.5 s)
+ *   bit 3 (0x08): PKEY_SHORT_IRQ - held ONLEVEL (128 ms) <= T < IRQLEVEL (1.5 s)
+ *
+ * Handling NEG/POS edges alongside SHORT/LONG catches crisp quick clicks (< 128 ms)
+ * that AXP2101's ONLEVEL floor otherwise drops silently, while never double-firing
+ * and never triggering on a long-press / power-off release. */
+#define AXP_IRQ1_PKEY_POS   (1U << 0)
+#define AXP_IRQ1_PKEY_NEG   (1U << 1)
+#define AXP_IRQ1_PKEY_LONG  (1U << 2)
+#define AXP_IRQ1_PKEY_SHORT (1U << 3)
+#define AXP_IRQ1_PKEY_MASK  (AXP_IRQ1_PKEY_POS | AXP_IRQ1_PKEY_NEG | AXP_IRQ1_PKEY_LONG | AXP_IRQ1_PKEY_SHORT)
+
+static void fire_pok_short_press(int64_t now_us, const char *src, uint8_t irq1)
+{
+    if (s_pok_last_fire_us > 0 && (now_us - s_pok_last_fire_us) < 150000LL) {
+        return; /* 150 ms dedup guard against SHORT+POS split across polls or bounce */
+    }
+    s_pok_pressed = true;
+    s_pok_fired_for_press = true;
+    s_pok_last_fire_us = now_us;
+    ESP_LOGI(TAG, "POK press (%s, irq1=0x%02X)", src, irq1);
+}
+
+static void process_axp_irq1(uint8_t irq1)
+{
+    int64_t now_us = esp_timer_get_time();
+
+    bool neg_edge = (irq1 & AXP_IRQ1_PKEY_NEG) != 0;
+    bool pos_edge = (irq1 & AXP_IRQ1_PKEY_POS) != 0;
+    bool is_long  = (irq1 & AXP_IRQ1_PKEY_LONG) != 0;
+    bool is_short = (irq1 & AXP_IRQ1_PKEY_SHORT) != 0;
+
+    if (neg_edge) {
+        s_pok_down = true;
+        s_pok_down_us = now_us;
+        s_pok_long_fired = false;
+        s_pok_fired_for_press = false;
+    }
+    if (is_long) {
+        s_pok_long_fired = true;
+    }
+    if (is_short) {
+        fire_pok_short_press(now_us, "short", irq1);
+        s_pok_down = false;
+    } else if (pos_edge) {
+        bool valid_quick_tap = s_pok_down && !s_pok_long_fired && !s_pok_fired_for_press &&
+                               ((now_us - s_pok_down_us) < 1300000LL);
+        if (valid_quick_tap) {
+            fire_pok_short_press(now_us, "quick_edge", irq1);
+        }
+        s_pok_down = false;
+        s_pok_long_fired = false;
+        s_pok_fired_for_press = false;
+    } else if (s_pok_down && (now_us - s_pok_down_us) > 8000000LL) {
+        /* Failsafe reset if a release edge was ever missed */
+        s_pok_down = false;
+        s_pok_long_fired = false;
+        s_pok_fired_for_press = false;
+    }
+}
+
+static bool poll_axp_irq(void)
+{
+    if (!s_axp) return false;
+    if (!hw_i2c_lock(15)) {
+        ESP_LOGW(TAG, "poll_axp_irq I2C lock timeout");
+        return false;
+    }
+    uint8_t irq1 = 0;
+    bool ok = axp_read(AXP_REG_IRQ_STAT1, &irq1);
+    if (ok && irq1) {
+        axp_write(AXP_REG_IRQ_STAT1, irq1);
+    }
+    hw_i2c_unlock();
+
+    if (ok && irq1) {
+        process_axp_irq1(irq1);
+    }
+    return ok;
 }
 
 static void poll_axp(void)
 {
     if (!s_axp) return;
     /* Serialize with CST9217 touch & QMI8658 IMU on the shared I2C bus */
-    if (!hw_i2c_lock(15)) return;
+    if (!hw_i2c_lock(15)) {
+        ESP_LOGW(TAG, "poll_axp I2C lock timeout");
+        return;
+    }
     uint8_t st1 = 0, st2 = 0, pct = 0, irq1 = 0;
 
     if (axp_read(AXP_REG_STATUS1, &st1)) {
@@ -81,13 +188,15 @@ static void poll_axp(void)
     if (axp_read(AXP_REG_BAT_PCT, &pct)) {
         if (pct <= 100) s_st.battery_pct = (int)pct;
     }
-    if (axp_read(AXP_REG_IRQ_STAT1, &irq1)) {
-        if (irq1 & (1 << 3)) { /* POK short press */
-            s_pok_pressed = true;
-        }
-        if (irq1) axp_write(AXP_REG_IRQ_STAT1, irq1);
+    bool got_irq = axp_read(AXP_REG_IRQ_STAT1, &irq1);
+    if (got_irq && irq1) {
+        axp_write(AXP_REG_IRQ_STAT1, irq1);
     }
     hw_i2c_unlock();
+
+    if (got_irq && irq1) {
+        process_axp_irq1(irq1);
+    }
 
     s_st.plugged_charging = s_st.battery_present && (s_st.charging || s_st.vbus_present);
     bool discharging_batt = s_st.battery_present && !s_st.plugged_charging && s_st.battery_pct >= 0;
@@ -206,12 +315,15 @@ void power_init(void)
             .scl_speed_hz = 400000,
         };
         if (i2c_master_bus_add_device(bus, &cfg, &s_axp) == ESP_OK) {
-            /* Configure AXP2101 for true low-drain hardware power-off:
+            /* Configure AXP2101 for true low-drain hardware power-off + responsive short-press IRQ:
              * - REG 0x10: internal off-discharge (bit 5) + PWRON shuts PMIC (bit 2)
              * - REG 0x12: clear bit 3 (BATFET_CTRL) so BATFET opens during power-off on battery,
              *             disconnecting VSYS from VBAT (<20-40 uA off-current instead of feeding VSYS loads)
              * - REG 0x22: enable PWRON > OFFLEVEL shutdown (bit 1) + PowerOFF mode (bit 0 = 0, not restart)
-             * - REG 0x27: IRQLEVEL=1.5s (01<<4), OFFLEVEL=4s (00<<2), ONLEVEL=1.0s (10) -> prevents 128ms pocket wakes */
+             * - REG 0x27: keep ONLEVEL[1:0]=00 (128 ms)! On AXP2101, PKEY_SHORT_IRQ (REG 0x49 bit 3)
+             *             only triggers for ONLEVEL <= T_press < IRQLEVEL, so setting ONLEVEL=1.0s
+             *             causes all normal quick button clicks (<1s) to be ignored by hardware!
+             * - REG 0x41: ensure PKEY_SHORT_IRQ_EN (bit 3) is enabled. */
             uint8_t v = 0;
             if (axp_read(AXP_REG_COMMON_CFG, &v)) {
                 axp_write(AXP_REG_COMMON_CFG, (uint8_t)(v | 0x24));
@@ -223,8 +335,13 @@ void power_init(void)
                 axp_write(AXP_REG_PWROFF_EN, (uint8_t)((v | 0x06) & ~0x01));
             }
             if (axp_read(AXP_REG_KEY_TIMING, &v)) {
-                /* Preserve IRQLEVEL[5:4] & OFFLEVEL[3:2], set ONLEVEL[1:0]=2 (1.0s) */
-                axp_write(AXP_REG_KEY_TIMING, (uint8_t)((v & 0xFC) | 0x02));
+                /* Preserve IRQLEVEL[5:4] (1.5s) & OFFLEVEL[3:2] (4s), set ONLEVEL[1:0]=00 (128ms) */
+                axp_write(AXP_REG_KEY_TIMING, (uint8_t)(v & 0xFC));
+            }
+            if (axp_read(AXP_REG_IRQ_EN1, &v)) {
+                /* Enable POS, NEG, LONG, and SHORT POK IRQs (bits 0..3) so fast taps (<128ms)
+                 * as well as standard short presses (128ms..1.5s) are all reliably detected. */
+                axp_write(AXP_REG_IRQ_EN1, (uint8_t)(v | AXP_IRQ1_PKEY_MASK));
             }
 
             /* Enable battery ADC & clear pending IRQs */
@@ -305,6 +422,17 @@ void power_shutdown_now(void)
     esp_deep_sleep_start();
 }
 
+void power_poll_pok(float dt)
+{
+    s_irq_poll_t += dt;
+    if (s_irq_poll_t >= 0.03f) {
+        if (poll_axp_irq()) {
+            s_irq_poll_t = 0.0f;
+        }
+        /* If lock timed out or I2C errored, leave s_irq_poll_t >= 0.03f to retry immediately next frame */
+    }
+}
+
 void power_tick(float dt, bool any_activity, bool face_down)
 {
     s_st.just_woke = false;
@@ -315,6 +443,7 @@ void power_tick(float dt, bool any_activity, bool face_down)
     s_poll_t += dt;
     if (s_poll_t >= 0.5f) {
         s_poll_t = 0.0f;
+        s_irq_poll_t = 0.0f;
         poll_axp();
     }
 

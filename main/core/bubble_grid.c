@@ -18,7 +18,7 @@
 static const char *TAG = "bog_grid";
 
 /* Geometry & physics constants */
-#define GRID_MAX_ITEMS      (BOG_MAX_FIDGETS + 2) /* Face + up to 41 fidgets + Settings = 43 */
+#define GRID_MAX_ITEMS      (BOG_MAX_FIDGETS + 2) /* Face + all registered/custom fidgets + Settings */
 #define GRID_HEX_SPACING    104.0f                /* centre-to-centre honeycomb pitch */
 #define GRID_SPRITE_SZ      96
 #define GRID_SPRITE_CX      48
@@ -327,8 +327,8 @@ static void sp_draw_fidget_icon(uint16_t *spr, const grid_item_t *it, gfx_color_
     }
 
     /* Custom fidgets (32..39): render their configured shape */
-    if (it->id >= BOG_BUILTIN_FIDGETS && it->id < BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM) {
-        int slot = it->id - BOG_BUILTIN_FIDGETS;
+    if (BOG_IS_CUSTOM_ID(it->id)) {
+        int slot = BOG_CUSTOM_SLOT(it->id);
         const bog_custom_fidget_t *cf = &storage_get()->custom[slot];
         switch (cf->shape) {
         case CUSTOM_SHAPE_DIAMOND:
@@ -519,11 +519,18 @@ static void sp_draw_fidget_icon(uint16_t *spr, const grid_item_t *it, gfx_color_
         sp_fill_circle(spr, cx - 3,  cy + 11, 5.8f, ink, 255);
         sp_fill_circle(spr, cx + 10, cy + 11, 3.5f, ink, 200);
         break;
-    case 31: /* Simon */
-        sp_arc(spr, cx, cy, 14, 0.25f, M_PI * 0.5f - 0.25f, 7.5f, ink, 255);
-        sp_arc(spr, cx, cy, 14, M_PI * 0.5f + 0.25f, M_PI - 0.25f, 7.5f, ink, 255);
-        sp_arc(spr, cx, cy, 14, M_PI + 0.25f, M_PI * 1.5f - 0.25f, 7.5f, ink, 255);
-        sp_arc(spr, cx, cy, 14, M_PI * 1.5f + 0.25f, M_PI * 2.0f - 0.25f, 7.5f, ink, 255);
+    case BOG_POOL_ID: /* Pool — simple 8-ball icon */
+        sp_fill_circle(spr, cx, cy, 20.5f, gfx_hex(0x0B0F17), 255);
+        sp_fill_circle(spr, cx - 7, cy - 8, 3.5f, gfx_hex(0x475569), 150);
+        sp_fill_circle(spr, cx, cy, 10.5f, gfx_hex(0xF8FAFC), 255);
+        sp_ring(spr, cx, cy - 3.3f, 3.2f, 2.2f, gfx_hex(0x0B0F17), 255);
+        sp_ring(spr, cx, cy + 3.4f, 3.6f, 2.2f, gfx_hex(0x0B0F17), 255);
+        break;
+    case 31: /* Zen Rake — three parallel raked grooves + smooth stone */
+        sp_capsule(spr, cx - 16, cy - 11, cx + 16, cy - 11, 2.5f, ink, 255);
+        sp_capsule(spr, cx - 18, cy - 1,  cx + 10, cy - 1,  2.5f, ink, 255);
+        sp_capsule(spr, cx - 15, cy + 9,  cx + 3,  cy + 9,  2.5f, ink, 255);
+        sp_fill_circle(spr, cx + 12, cy + 9, 6.2f, ink, 255);
         break;
     default:
         sp_star(spr, cx, cy, 18, 8, 5, ink);
@@ -598,7 +605,6 @@ static void build_layout_and_sprites(void)
     s_bg_packed = pack_rgb565_from_be(s_bg_be);
 
     const bog_config_t *cfg = storage_get();
-    bool gold_ok = storage_has_unlock(BOG_UNLOCK_GOLD_BUBBLES);
     uint64_t placed_mask = 0ULL;
     int n = 0;
 
@@ -611,10 +617,10 @@ static void build_layout_and_sprites(void)
     n++;
 
     /* 2. Starred favourites, in Studio order (skipping disabled/locked) */
-    for (int i = 0; i < BOG_MAX_FIDGETS && n < GRID_MAX_ITEMS - 1; i++) {
+    for (int i = 0; i < cfg->fidget_order_count && i < BOG_MAX_FIDGETS && n < GRID_MAX_ITEMS - 1; i++) {
         uint8_t id = cfg->fidget_order[i];
         if (id >= BOG_MAX_FIDGETS) continue;
-        if (id == BOG_GOLD_BUBBLES_ID && !gold_ok) continue;
+        if (!fidget_catalogue_is_unlocked(id)) continue;
         if ((cfg->fidget_enabled_mask & (1ULL << id)) == 0) continue;
         if ((cfg->fidget_fav_mask & (1ULL << id)) == 0) continue;
         const fidget_desc_t *f = fidget_catalogue_get_by_id(id);
@@ -630,10 +636,10 @@ static void build_layout_and_sprites(void)
     }
 
     /* 3. All other enabled fidgets (including customs), in Studio order */
-    for (int i = 0; i < BOG_MAX_FIDGETS && n < GRID_MAX_ITEMS - 1; i++) {
+    for (int i = 0; i < cfg->fidget_order_count && i < BOG_MAX_FIDGETS && n < GRID_MAX_ITEMS - 1; i++) {
         uint8_t id = cfg->fidget_order[i];
         if (id >= BOG_MAX_FIDGETS) continue;
-        if (id == BOG_GOLD_BUBBLES_ID && !gold_ok) continue;
+        if (!fidget_catalogue_is_unlocked(id)) continue;
         if ((cfg->fidget_enabled_mask & (1ULL << id)) == 0) continue;
         if (placed_mask & (1ULL << id)) continue;
         const fidget_desc_t *f = fidget_catalogue_get_by_id(id);

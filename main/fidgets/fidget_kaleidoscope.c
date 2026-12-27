@@ -32,6 +32,9 @@ static void clear_canvas(void)
 
 static void kaleido_create(void)
 {
+    if (s.canvas) {
+        heap_caps_free(s.canvas);
+    }
     memset(&s, 0, sizeof(s));
     s.canvas = heap_caps_malloc(GFX_W * GFX_H * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     s.hue = 180.0f;

@@ -12,10 +12,17 @@ extern "C" {
 #define BOG_ACCENT_GOLD_IDX     6
 #define BOG_ACCENT_COUNT        7
 
-#define BOG_BUILTIN_FIDGETS     32
+/* Canonical fidget ID space (up to 64 bits matching uint64_t enabled/fav masks).
+ * Built-in/unlockable fidget counts are derived dynamically from the catalogue registry
+ * (see fidget_catalogue.h). Custom fidget slots stay anchored at 32..39 so existing
+ * NVS layouts and Share-a-Design v1 JSON files remain 100% backward-compatible. */
+#define BOG_CUSTOM_ID_BASE      32
 #define BOG_MAX_CUSTOM          8
-#define BOG_GOLD_BUBBLES_ID     (BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM)     /* 40 */
-#define BOG_MAX_FIDGETS         (BOG_BUILTIN_FIDGETS + BOG_MAX_CUSTOM + 1) /* 41 */
+#define BOG_IS_CUSTOM_ID(id)    ((int)(id) >= BOG_CUSTOM_ID_BASE && (int)(id) < (BOG_CUSTOM_ID_BASE + BOG_MAX_CUSTOM))
+#define BOG_CUSTOM_SLOT(id)     ((int)(id) - BOG_CUSTOM_ID_BASE)
+#define BOG_GOLD_BUBBLES_ID     40
+#define BOG_POOL_ID             41
+#define BOG_MAX_FIDGETS         64
 #define BOG_MAX_FAVOURITES      12
 #define BOGPASS_NICK_MAX        16
 
@@ -26,6 +33,33 @@ extern "C" {
 #define BOG_TAPS_STAR_FACE      1000U
 #define BOG_TAPS_GOLD_BUBBLES   5000U
 #define BOG_DAYS_GOLD_ACCENT    7U
+
+/* Bog Egg Personalities (1..7; 0 = unhatched) */
+typedef enum {
+    BOG_PERS_NONE    = 0,
+    BOG_PERS_CLASSIC = 1, /* Bog Green #35C74A */
+    BOG_PERS_BERRY   = 2, /* Pink */
+    BOG_PERS_OCEAN   = 3, /* Blue/Cyan */
+    BOG_PERS_SUNSET  = 4, /* Orange */
+    BOG_PERS_GRAPE   = 5, /* Purple */
+    BOG_PERS_SUNNY   = 6, /* Yellow */
+    BOG_PERS_GOLD    = 7, /* Gold (rare) */
+    BOG_PERS_MAX     = 7
+} bog_personality_t;
+
+#define BOG_PERS_STANDARD_COUNT 6
+
+typedef struct {
+    uint8_t     id;          /* 1..7 */
+    const char *name;        /* "Classic", "Berry", ... */
+    const char *egg_colour;  /* "green", "pink", ... */
+    uint32_t    shell_hex;   /* Primary egg shell RGB888 */
+    uint32_t    shell_hi;    /* Highlight/top gradient RGB888 */
+    uint32_t    shell_lo;    /* Shadow/bottom gradient RGB888 */
+    uint32_t    accent_hex;  /* Face cheek/accent & Studio accent RGB888 */
+    uint8_t     default_accent_idx; /* Matching s_accent_palette index (0..6) */
+    bool        is_rare;
+} bog_personality_info_t;
 
 typedef enum {
     CUSTOM_ENGINE_ORBIT  = 0,
@@ -111,10 +145,14 @@ typedef struct {
     bool button_control;
     bool onboarding_done;
     bool device_tour_done;
+    bool hatched;
+    uint8_t personality;       /* 1..7 (bog_personality_t), 0 if unhatched */
+    bool boot_sound_enabled;   /* default true */
     bool bogpass_enabled;
     uint8_t bog_id[16];
     char bogpass_nick[BOGPASS_NICK_MAX + 1];
     uint8_t fidget_order[BOG_MAX_FIDGETS];
+    uint8_t fidget_order_count;
     uint64_t fidget_enabled_mask;
     uint64_t fidget_fav_mask;
     uint16_t fidget_plays[BOG_MAX_FIDGETS];
@@ -143,6 +181,11 @@ void storage_set_haptics(bool enabled, uint8_t intensity);
 void storage_set_button_control(bool enabled);
 void storage_set_onboarding_done(bool done);
 void storage_set_device_tour_done(bool done);
+void storage_set_hatched(uint8_t personality);
+void storage_set_boot_sound(bool enabled);
+void storage_factory_reset(void);
+const bog_personality_info_t *storage_personality_info(uint8_t personality);
+uint32_t storage_get_personality_accent_hex(void);
 bool storage_seed_default_favourites_if_empty(void);
 void storage_set_bogpass_enabled(bool enabled);
 bool storage_validate_bogpass_nick(const char *nick, char *err_buf, size_t err_sz);
@@ -163,6 +206,14 @@ void storage_apply_design(const uint8_t *order, int order_count, uint64_t enable
                           uint8_t volume, uint8_t brightness, uint8_t accent_idx,
                           bool muted, uint8_t sleep_mode,
                           bool haptics_enabled, uint8_t haptics_intensity);
+
+/* Additive V2 design apply (leaves omitted settings/layout/V1 slots intact) */
+void storage_apply_design_v2(bool has_fidgets, const uint8_t *order, int order_count, uint64_t enabled_mask,
+                             bool has_v1_customs, const bog_custom_fidget_t v1_customs[BOG_MAX_CUSTOM],
+                             const bool v2_slot_used[BOG_MAX_CUSTOM],
+                             bool has_settings, uint8_t volume, uint8_t brightness, uint8_t accent_idx,
+                             bool muted, uint8_t sleep_mode,
+                             bool haptics_enabled, uint8_t haptics_intensity);
 
 void storage_set_wifi(const char *ssid, const char *pass);
 void storage_clear_net(void);

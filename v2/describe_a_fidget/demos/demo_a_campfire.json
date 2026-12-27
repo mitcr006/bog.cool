@@ -1,0 +1,286 @@
+{
+  "bog_design_version": 2,
+  "fidgets_v2": [
+    {
+      "slot": 0,
+      "name": "Tiny Campfire",
+      "prompt": "a tiny campfire you poke to make sparks; Bog's face gets sleepy as it dies down",
+      "accent_color": "#FF6B1A",
+      "stage": {
+        "background": {
+          "type": "radial_gradient",
+          "color": "#261309",
+          "color_edge": "#070403"
+        },
+        "rim": {
+          "behavior": "absorb",
+          "arena_radius_px": 202,
+          "ring_color": "#5C2A12",
+          "ring_alpha": 70
+        }
+      },
+      "physics": {
+        "gravity_mode": "none",
+        "damping": 0.16,
+        "spring_stiffness": 0.55,
+        "spring_damping": 0.45
+      },
+      "quiet_state": {
+        "meters": [
+          {
+            "id": "fire_heat",
+            "initial": 0.78,
+            "min": 0.0,
+            "max": 1.0,
+            "decay_per_s": 0.045,
+            "rest_value": 0.08,
+            "display": "soft_glow",
+            "display_color": "#FF6B1A"
+          }
+        ],
+        "counters": [
+          {
+            "id": "pokes",
+            "wrap_at": 12,
+            "display": "none"
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "log_left",
+          "shape": "capsule",
+          "style": "solid",
+          "color": "#5C3A21",
+          "alpha": 255,
+          "glow": 10,
+          "x": -0.05,
+          "y": 0.52,
+          "radius_px": 15,
+          "aspect": 3.4,
+          "rotation_deg": 24,
+          "layer": 1,
+          "motion": "static"
+        },
+        {
+          "id": "log_right",
+          "shape": "capsule",
+          "style": "solid",
+          "color": "#4A2D18",
+          "alpha": 255,
+          "glow": 10,
+          "x": 0.05,
+          "y": 0.52,
+          "radius_px": 15,
+          "aspect": 3.4,
+          "rotation_deg": -24,
+          "layer": 1,
+          "motion": "static"
+        },
+        {
+          "id": "ember_bed",
+          "shape": "ellipse",
+          "style": "glow",
+          "color": "#7C2D12",
+          "color_alt": "#FF5A1F",
+          "alpha": 235,
+          "glow": 85,
+          "x": 0.0,
+          "y": 0.47,
+          "radius_px": 26,
+          "aspect": 1.9,
+          "layer": 2,
+          "motion": "static",
+          "meter_bindings": [
+            { "meter_id": "fire_heat", "property": "glow", "at_min": 18, "at_max": 95, "curve": "ease_out" },
+            { "meter_id": "fire_heat", "property": "color_mix", "at_min": 0.05, "at_max": 1.0, "curve": "linear" }
+          ]
+        },
+        {
+          "id": "flame_outer",
+          "shape": "teardrop",
+          "style": "glow",
+          "color": "#C2410C",
+          "color_alt": "#FF6B1A",
+          "alpha": 225,
+          "glow": 80,
+          "x": 0.0,
+          "y": 0.30,
+          "radius_px": 40,
+          "aspect": 0.78,
+          "layer": 3,
+          "motion": "bob",
+          "motion_speed": 2.4,
+          "motion_amplitude_px": 5,
+          "meter_bindings": [
+            { "meter_id": "fire_heat", "property": "scale", "at_min": 0.22, "at_max": 1.35, "curve": "smoothstep" },
+            { "meter_id": "fire_heat", "property": "alpha", "at_min": 55, "at_max": 235, "curve": "ease_out" },
+            { "meter_id": "fire_heat", "property": "color_mix", "at_min": 0.0, "at_max": 1.0, "curve": "linear" }
+          ]
+        },
+        {
+          "id": "flame_mid",
+          "shape": "teardrop",
+          "style": "glow",
+          "color": "#F59E0B",
+          "color_alt": "#FFD166",
+          "alpha": 235,
+          "glow": 70,
+          "x": 0.0,
+          "y": 0.35,
+          "radius_px": 26,
+          "aspect": 0.72,
+          "layer": 4,
+          "motion": "bob",
+          "motion_speed": 3.1,
+          "motion_amplitude_px": 4,
+          "meter_bindings": [
+            { "meter_id": "fire_heat", "property": "scale", "at_min": 0.15, "at_max": 1.25, "curve": "smoothstep" },
+            { "meter_id": "fire_heat", "property": "alpha", "at_min": 30, "at_max": 240, "curve": "linear" },
+            { "meter_id": "fire_heat", "property": "color_mix", "at_min": 0.1, "at_max": 1.0, "curve": "linear" }
+          ]
+        },
+        {
+          "id": "flame_core",
+          "shape": "teardrop",
+          "style": "solid",
+          "color": "#FFF3B0",
+          "alpha": 245,
+          "glow": 50,
+          "x": 0.0,
+          "y": 0.40,
+          "radius_px": 14,
+          "aspect": 0.7,
+          "layer": 5,
+          "motion": "bob",
+          "motion_speed": 3.6,
+          "motion_amplitude_px": 3,
+          "meter_bindings": [
+            { "meter_id": "fire_heat", "property": "scale", "at_min": 0.0, "at_max": 1.15, "curve": "ease_in" },
+            { "meter_id": "fire_heat", "property": "alpha", "at_min": 0, "at_max": 245, "curve": "ease_in" }
+          ]
+        }
+      ],
+      "particles": {
+        "budget": 52,
+        "emitters": [
+          {
+            "id": "sparks",
+            "shape": "diamond",
+            "color_start": "#FFF3B0",
+            "color_end": "#FF4500",
+            "max_particles": 36,
+            "size_px_min": 2.0,
+            "size_px_max": 5.5,
+            "life_s_min": 0.45,
+            "life_s_max": 1.35,
+            "speed_px_s_min": 65,
+            "speed_px_s_max": 210,
+            "angle_deg": -90,
+            "spread_deg": 85,
+            "gravity_y": -0.32,
+            "drag": 0.14,
+            "glow": 85
+          },
+          {
+            "id": "embers",
+            "shape": "circle",
+            "color_start": "#FFB703",
+            "color_end": "#9A3412",
+            "max_particles": 16,
+            "size_px_min": 1.5,
+            "size_px_max": 3.5,
+            "life_s_min": 0.9,
+            "life_s_max": 2.2,
+            "speed_px_s_min": 18,
+            "speed_px_s_max": 58,
+            "angle_deg": -90,
+            "spread_deg": 55,
+            "gravity_y": -0.2,
+            "drag": 0.12,
+            "glow": 65,
+            "ambient_rate_per_s": 7.0,
+            "ambient_meter_id": "fire_heat",
+            "anchor_actor_id": "ember_bed"
+          }
+        ]
+      },
+      "face": {
+        "mode": "peek_top",
+        "scale": 0.58,
+        "default_expr": "content",
+        "look_at": "primary_actor",
+        "tint_color": "#FFB703"
+      },
+      "gestures": [
+        {
+          "type": "tap",
+          "target": "stage",
+          "actions": [
+            { "kind": "meter_delta", "meter_id": "fire_heat", "delta": 0.24 },
+            { "kind": "spawn_particles", "emitter_id": "sparks", "count": 14, "at": "touch" },
+            { "kind": "play_sound", "sound": "spark", "pitch": 1.0, "pitch_jitter": 0.2, "volume": 0.72 },
+            { "kind": "play_haptic", "effect": "click", "scale": 0.75 },
+            { "kind": "face_react", "expr": "happy", "hold_s": 1.8, "squash": 0.25, "sparkles": true },
+            { "kind": "increment_counter", "counter_id": "pokes", "by": 1 }
+          ]
+        },
+        {
+          "type": "drag",
+          "target": "stage",
+          "cooldown_ms": 110,
+          "actions": [
+            { "kind": "meter_delta", "meter_id": "fire_heat", "delta": 0.07 },
+            { "kind": "spawn_particles", "emitter_id": "sparks", "count": 6, "at": "touch" },
+            { "kind": "play_sound", "sound": "flame", "pitch": 1.05, "pitch_jitter": 0.15, "volume": 0.45 },
+            { "kind": "play_haptic", "effect": "tick", "scale": 0.45 }
+          ]
+        },
+        {
+          "type": "shake",
+          "target": "stage",
+          "actions": [
+            { "kind": "meter_delta", "meter_id": "fire_heat", "delta": 0.18 },
+            { "kind": "spawn_particles", "emitter_id": "sparks", "count": 18, "at": "actor", "actor_id": "ember_bed" },
+            { "kind": "play_sound", "sound": "flame", "pitch": 1.15, "volume": 0.65 },
+            { "kind": "play_haptic", "effect": "double", "scale": 0.65 },
+            { "kind": "face_react", "expr": "star_eyes", "hold_s": 1.6, "sparkles": true }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "trigger": "meter_lte",
+          "meter_id": "fire_heat",
+          "threshold": 0.32,
+          "edge_only": true,
+          "cooldown_ms": 4000,
+          "actions": [
+            { "kind": "face_react", "expr": "sleepy", "hold_s": 6.0, "glyph": "zzz" },
+            { "kind": "play_sound", "sound": "yawn", "pitch": 1.0, "volume": 0.48 }
+          ]
+        },
+        {
+          "trigger": "meter_gte",
+          "meter_id": "fire_heat",
+          "threshold": 0.9,
+          "edge_only": true,
+          "cooldown_ms": 2500,
+          "actions": [
+            { "kind": "face_react", "expr": "very_happy", "hold_s": 2.0, "sparkles": true },
+            { "kind": "play_haptic", "effect": "heartbeat", "scale": 0.55 }
+          ]
+        }
+      ],
+      "idle": {
+        "after_s": 12.0,
+        "ambient_motion": "flicker",
+        "ambient_strength": 0.45,
+        "face_expr": "sleepy",
+        "face_glyph": "zzz",
+        "sound_on_enter": "yawn",
+        "dim_factor": 0.72
+      }
+    }
+  ]
+}
