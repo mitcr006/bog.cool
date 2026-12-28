@@ -33,6 +33,7 @@ static const bog_personality_info_t s_personalities[BOG_PERS_MAX] = {
 };
 
 static bog_config_t s_cfg;
+static volatile bool s_factory_resetting = false;
 static bool  s_stats_dirty = false;
 static float s_stats_dirty_t = 0.0f;
 
@@ -191,6 +192,7 @@ static void save_custom_nvs(void)
 
 static void save_unlock_stats_nvs(void)
 {
+    if (s_factory_resetting) return;
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u32(h, "tot_taps",  s_cfg.total_taps);
@@ -531,7 +533,11 @@ void storage_set_boot_sound(bool enabled)
 
 void storage_factory_reset(void)
 {
-    static const char *const k_namespaces[] = { "bog_cfg", "bog_v2", "bog_bp" };
+    s_factory_resetting = true;
+    s_stats_dirty = false;
+    s_stats_dirty_t = 0.0f;
+
+    static const char *const k_namespaces[] = { "bog_cfg", "bog_v2", "bog_pass", "bog_bp" };
     for (size_t i = 0; i < sizeof(k_namespaces) / sizeof(k_namespaces[0]); i++) {
         nvs_handle_t h;
         if (nvs_open(k_namespaces[i], NVS_READWRITE, &h) == ESP_OK) {
@@ -544,7 +550,12 @@ void storage_factory_reset(void)
     s_cfg.personality = BOG_PERS_NONE;
     s_cfg.device_tour_done = false;
     s_cfg.onboarding_done = false;
-    ESP_LOGW(TAG, "Factory reset complete: cleared bog_cfg, bog_v2, bog_bp (Bog is an egg again)");
+    s_cfg.total_taps = 0;
+    s_cfg.streak_days = 0;
+    s_cfg.last_used_day = 0;
+    s_cfg.unlock_flags = 0;
+    memset(s_cfg.fidget_plays, 0, sizeof(s_cfg.fidget_plays));
+    ESP_LOGW(TAG, "Factory reset complete: cleared bog_cfg, bog_v2, bog_pass, bog_bp (Bog is an egg again)");
 }
 
 bool storage_seed_default_favourites_if_empty(void)
@@ -882,7 +893,7 @@ uint32_t storage_record_interaction(uint32_t current_day)
 
 void storage_tick_flush(float dt)
 {
-    if (!s_stats_dirty) return;
+    if (s_factory_resetting || !s_stats_dirty) return;
     s_stats_dirty_t += dt;
     if (s_stats_dirty_t >= 2.0f) {
         save_unlock_stats_nvs();
@@ -891,6 +902,7 @@ void storage_tick_flush(float dt)
 
 void storage_flush_stats(void)
 {
+    if (s_factory_resetting) return;
     if (s_stats_dirty) {
         save_unlock_stats_nvs();
     }

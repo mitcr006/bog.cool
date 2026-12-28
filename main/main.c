@@ -176,7 +176,7 @@ void display_request_brightness(int pct)
     s_pending_brightness = pct;
 }
 
-/* Core 0 dedicated 80MHz QSPI DMA presenter: sole owner of SPI2_HOST! */
+/* Core 1 high-priority 80MHz QSPI DMA presenter: isolated from Core 0 Wi-Fi/BLE/httpd, sole owner of SPI2_HOST */
 static void bog_present_task(void *arg)
 {
     while (1) {
@@ -206,6 +206,8 @@ static void bog_render_task(void *arg)
     int64_t last_us = esp_timer_get_time();
     int64_t fps_t0  = last_us;
     int fps_frames  = 0;
+    uint32_t prev_te_count = display_hw_get_te_count();
+    uint32_t prev_te_timeouts = display_hw_get_te_timeout_count();
     bog_input_t input;
 
     while (1) {
@@ -260,10 +262,26 @@ static void bog_render_task(void *arg)
         fps_frames++;
         s_last_render_ms = (float)r_us * 0.001f;
         if (now - fps_t0 >= 2000000) {
-            float fps = (float)fps_frames / ((float)(now - fps_t0) * 1e-6f);
+            float win_s = (float)(now - fps_t0) * 1e-6f;
+            float fps = (float)fps_frames / win_s;
             s_last_fps = fps;
-            ESP_LOGI(TAG, "Bog running: %.1f FPS (render=%.1f ms, TE=%lu) | mode=%d | id=%d | dram=%u | psram=%u",
-                     fps, (float)r_us * 0.001f, (unsigned long)display_hw_get_te_count(),
+            display_hw_diag_t diag;
+            display_hw_consume_diag(&diag);
+            float te_hz = (float)(diag.te_count - prev_te_count) / win_s;
+            uint32_t te_to_delta = diag.te_timeouts - prev_te_timeouts;
+            float te_to_rate = (float)te_to_delta / win_s;
+            prev_te_count = diag.te_count;
+            prev_te_timeouts = diag.te_timeouts;
+            float blit_min_ms = (float)diag.blit_min_us * 0.001f;
+            float blit_avg_ms = (diag.blit_count > 0) ? ((float)(diag.blit_sum_us / diag.blit_count) * 0.001f) : 0.0f;
+            float blit_max_ms = (float)diag.blit_max_us * 0.001f;
+            float wait_avg_ms = (diag.blit_count > 0) ? ((float)(diag.wait_sum_us / diag.blit_count) * 0.001f) : 0.0f;
+            float wait_max_ms = (float)diag.wait_max_us * 0.001f;
+            ESP_LOGI(TAG, "Bog running: %.1f FPS (render=%.1f ms, TE=%.1f Hz cnt=%lu to=%lu [%.2f/s], blit=%.1f/%.1f/%.1f ms, wait=%.1f/%.1f ms) | mode=%d | id=%d | dram=%u | psram=%u",
+                     fps, (float)r_us * 0.001f,
+                     te_hz, (unsigned long)diag.te_count, (unsigned long)diag.te_timeouts, te_to_rate,
+                     blit_min_ms, blit_avg_ms, blit_max_ms,
+                     wait_avg_ms, wait_max_ms,
                      (int)nav_get_mode(), nav_get_current_id(),
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -430,7 +448,7 @@ void app_main(void)
     s_cap_done    = xSemaphoreCreateBinary();
     xSemaphoreGive(s_blit_done);
 
-    BaseType_t ok_p = xTaskCreatePinnedToCore(bog_present_task, "bog_present", 4096, NULL, 5, NULL, 0);
+    BaseType_t ok_p = xTaskCreatePinnedToCore(bog_present_task, "bog_present", 4096, NULL, 7, NULL, 1);
     BaseType_t ok_r = xTaskCreatePinnedToCore(bog_render_task,  "bog_render",  8192, NULL, 5, NULL, 1);
     ESP_LOGI(TAG, "UI tasks started (present=%d render=%d, int=%u KB, psram=%u KB)",
              (int)ok_p, (int)ok_r,

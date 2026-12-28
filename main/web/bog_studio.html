@@ -379,6 +379,25 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
   background:rgba(255,92,138,.12);color:var(--danger-deep);
   border-radius:999px;padding:9px 13px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;
 }
+.danger-btn:disabled{opacity:.45;cursor:not-allowed}
+.danger-solid-btn{
+  border:2px solid var(--ink);border-radius:999px;padding:10px 16px;font-weight:800;font-size:13.5px;
+  background:var(--danger);color:#FFFFFF;cursor:pointer;transition:.15s;font-family:inherit;
+  box-shadow:0 3px 0 rgba(17,17,17,.9);
+}
+.danger-solid-btn:disabled{opacity:.45;cursor:not-allowed}
+.danger-solid-btn:active:not(:disabled){transform:translateY(2px);box-shadow:none}
+.card.danger-card{border-color:var(--danger-deep);box-shadow:0 4px 0 rgba(164,19,60,.85)}
+.card.danger-card h2{color:var(--danger-deep)}
+.reset-modal{border-color:var(--danger)}
+.reset-list{
+  text-align:left;font-size:12px;color:var(--muted);line-height:1.45;
+  margin:0 0 14px;padding:10px 12px 10px 26px;
+  background:rgba(255,92,138,.09);border:1.5px solid color-mix(in srgb,var(--danger) 40%,transparent);
+  border-radius:12px;
+}
+.reset-list li{margin-bottom:4px}
+.reset-list li:last-child{margin-bottom:0}
 .link-txt{color:var(--accent-deep);text-decoration:none;font-weight:700}
 
 /* OTA Firmware Update Card */
@@ -950,6 +969,14 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
         <button type="button" class="sm-btn" onclick="replayDeviceTour()">Replay on-Bog tour</button>
       </div>
     </div>
+    <div class="card danger-card">
+      <h2>Factory Reset</h2>
+      <p class="wifi-sub" style="margin-bottom:10px">Wipe all saved data and return Bog to an unhatched egg. Erases Wi-Fi credentials, hatched personality, custom fidgets, settings, stats, unlockables, and BogPass stamps.</p>
+      <div class="net-btn-row">
+        <button type="button" class="danger-btn" id="factoryResetBtn" onclick="openFactoryResetModal()">Factory Reset Bog</button>
+      </div>
+      <div class="ota-msg" id="factoryResetMsg"></div>
+    </div>
   </div>
 </div>
 <div class="toast" id="toast">Saved to Bog</div>
@@ -971,6 +998,21 @@ input[type=range]{width:100%;accent-color:var(--accent);height:6px;margin-bottom
     <div class="pin-actions">
       <button type="button" class="ghost-btn" onclick="cancelPinModal()">Cancel</button>
       <button type="button" class="primary-btn" id="pinVerifyBtn" onclick="submitPinModal()">Verify</button>
+    </div>
+  </div>
+</div>
+<div class="pin-overlay" id="factoryResetModal" role="dialog" aria-modal="true" aria-labelledby="factoryResetTitle" onclick="if(event.target===this) closeFactoryResetModal()">
+  <div class="pin-modal reset-modal">
+    <h3 id="factoryResetTitle">Factory Reset Bog?</h3>
+    <p>This permanently wipes your Bog and reboots it as a brand-new unhatched egg. You'll need the 6-digit PIN from Bog's screen if your session is locked.</p>
+    <ul class="reset-list">
+      <li>Saved Wi-Fi credentials (restarts in <b>Bog-Setup</b> hotspot)</li>
+      <li>Hatched personality, unlockables, taps &amp; stats</li>
+      <li>Custom fidgets, fidget order, settings &amp; BogPass stamps</li>
+    </ul>
+    <div class="pin-actions">
+      <button type="button" class="ghost-btn" onclick="closeFactoryResetModal()">Cancel</button>
+      <button type="button" class="danger-solid-btn" id="factoryResetConfirmBtn" onclick="confirmFactoryReset()">Reset to Egg</button>
     </div>
   </div>
 </div>
@@ -1968,6 +2010,52 @@ async function forgetWifi(){
   wifiSkipBanner=false;
   toast("Wi-Fi cleared — join Bog-Setup using password on Bog's screen");
   await loadState();
+}
+function openFactoryResetModal(){
+  const m=document.getElementById("factoryResetModal");
+  if(m) m.classList.add("show");
+}
+function closeFactoryResetModal(){
+  const m=document.getElementById("factoryResetModal");
+  if(m) m.classList.remove("show");
+}
+function setFactoryResetMsg(text,kind){
+  const el=document.getElementById("factoryResetMsg");
+  if(!el) return;
+  if(!text){el.className="ota-msg";el.textContent="";return;}
+  el.className="ota-msg show"+(kind?" "+kind:"");
+  el.textContent=text;
+}
+async function confirmFactoryReset(){
+  closeFactoryResetModal();
+  const btn=document.getElementById("factoryResetBtn");
+  const cbtn=document.getElementById("factoryResetConfirmBtn");
+  if(btn) btn.disabled=true;
+  if(cbtn) cbtn.disabled=true;
+  setFactoryResetMsg("Requesting factory reset…","");
+  try{
+    const r=await authFetch("/api/factory-reset",{method:"POST"},"FACTORY RESET");
+    const d=await r.json().catch(()=>({ok:false}));
+    if(!r.ok || !d.ok){
+      const errMsg=(r.status===401)
+        ? "Factory reset cancelled — 6-digit PIN required."
+        : (d.error||"Factory reset failed.");
+      setFactoryResetMsg(errMsg,"err");
+      toast(r.status===401?"PIN required to factory reset":errMsg);
+      if(btn) btn.disabled=false;
+      if(cbtn) cbtn.disabled=false;
+      return;
+    }
+    setAuthToken("");
+    setFactoryResetMsg("Bog has been wiped and is rebooting as an unhatched egg! Once restarted, join the Bog-Setup Wi-Fi hotspot (password shown on Bog's screen) and open http://bog.fidget/ to set up again.","ok");
+    const sub=document.getElementById("devSub");
+    if(sub) sub.textContent="Factory resetting — Bog is rebooting to egg…";
+    toast("Factory reset complete — Bog is rebooting ✓",4000);
+  }catch(e){
+    setFactoryResetMsg("Could not reach Bog — check connection and try again.","err");
+    if(btn) btn.disabled=false;
+    if(cbtn) cbtn.disabled=false;
+  }
 }
 function renderCats(){
   const bar=document.getElementById("catBar");
@@ -4762,6 +4850,7 @@ function useV2Inspo(idx){
 
 const pinInpEl=document.getElementById("pinInp");
 if(pinInpEl) pinInpEl.addEventListener("keydown",e=>{if(e.key==="Enter") submitPinModal();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape") closeFactoryResetModal();});
 initCreatorUI();
 initV2StudioUI();
 initOtaDrop();

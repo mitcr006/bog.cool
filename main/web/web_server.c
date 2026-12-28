@@ -18,6 +18,8 @@
 #include "esp_ota_ops.h"
 #include "esp_secure_boot.h"
 #include "esp_efuse.h"
+#include "esp_timer.h"
+#include "esp_system.h"
 #include "esp_log.h"
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -30,6 +32,14 @@
 
 static const char *TAG = "bog_web";
 static httpd_handle_t s_srv = NULL;
+static esp_timer_handle_t s_factory_reboot_timer = NULL;
+
+static void factory_reboot_timer_cb(void *arg)
+{
+    (void)arg;
+    ESP_LOGW(TAG, "Rebooting after Studio factory reset...");
+    esp_restart();
+}
 
 /* Embedded bog_studio.html from flash (zero RAM copy!) */
 extern const uint8_t bog_studio_html_start[] asm("_binary_bog_studio_html_start");
@@ -1138,6 +1148,39 @@ static esp_err_t handle_post_wifi_forget(httpd_req_t *req)
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
+static esp_err_t handle_post_factory_reset(httpd_req_t *req)
+{
+    if (!require_auth(req, false)) return ESP_OK;
+
+    if (ota_mgr_is_active()) {
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"OTA update in progress\"}");
+    }
+
+    ESP_LOGW(TAG, "Factory reset triggered from Bog Studio");
+    storage_factory_reset();
+    auth_revoke();
+    audio_play_sfx(SFX_POP, 0.75f, 0.65f);
+
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t ret = httpd_resp_sendstr(req, "{\"ok\":true,\"rebooting\":true}");
+
+    if (!s_factory_reboot_timer) {
+        esp_timer_create_args_t args = {
+            .callback = factory_reboot_timer_cb,
+            .name = "bog_factory_rst",
+        };
+        if (esp_timer_create(&args, &s_factory_reboot_timer) != ESP_OK) {
+            esp_restart();
+            return ret;
+        }
+    }
+    esp_timer_stop(s_factory_reboot_timer);
+    esp_timer_start_once(s_factory_reboot_timer, 700ULL * 1000ULL);
+    return ret;
+}
+
 static esp_err_t handle_post_auth_request(httpd_req_t *req)
 {
     char body[128] = {0};
@@ -1437,6 +1480,7 @@ void web_server_start(void)
         { .uri = "/api/wifi/status",   .method = HTTP_GET,  .handler = handle_get_wifi_status },
         { .uri = "/api/wifi/setup",    .method = HTTP_POST, .handler = handle_post_wifi_setup },
         { .uri = "/api/wifi/forget",   .method = HTTP_POST, .handler = handle_post_wifi_forget },
+        { .uri = "/api/factory-reset", .method = HTTP_POST, .handler = handle_post_factory_reset },
         { .uri = "/api/ota",           .method = HTTP_POST, .handler = handle_post_ota },
         { .uri = "/api/ota/url",       .method = HTTP_POST, .handler = handle_post_ota_url },
         { .uri = "/api/ota/status",    .method = HTTP_GET,  .handler = handle_get_ota_status },
